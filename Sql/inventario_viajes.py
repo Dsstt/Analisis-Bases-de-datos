@@ -63,9 +63,21 @@ calidad = [
     ("Viajes con hora_fin menor que hora_ini (cruzan la medianoche)", cruza_medianoche),
     ("Viajes donde acceso + espera + egreso supera la duracion", int((suma_t > df.duracion_min).sum())),
     ("% de duraciones multiplo de 5 min (esperado ~20 %; indica redondeo)",
-     round(float((df.duracion_min % 5 == 0).mean()) * 100, 1)),
+     round(float((df.duracion_min.round(6) % 5 == 0).mean()) * 100, 1)),
     ("Suma del factor de expansion (viajes diarios estimados)", round(float(df.fexp_vj.sum()))),
 ]
+
+# ------------------------------------------------------------- Llaves
+# Este archivo mezcla hogar + persona + viaje en una sola tabla. Verificamos
+# que se pueda separar en tres: cada atributo debe tener un solo valor por
+# hogar (o por persona), y cada viaje debe pertenecer a una sola persona.
+cols_hogar = ["cod_hg", "nom_mun_hg", "cod_upl_hg", "cod_utam_hg", "zat_hg", "estra_hg"]
+cols_persona = ["cod_pers", "edad", "sexo", "genero", "orien_sexual", "identidad_etnica",
+                "madre_cab_familia", "max_nivel_edu", "ocupacion_principal"]
+hogar_ok = bool((df.groupby("key_hg")[cols_hogar].nunique() == 1).all().all())
+persona_ok = bool((df.groupby("key_pers")[cols_persona].nunique() == 1).all().all())
+persona_un_hogar = bool((df.groupby("key_pers").key_hg.nunique() == 1).all())
+viaje_una_persona = bool((df.groupby("key_viaje").key_pers.nunique() == 1).all())
 
 # ------------------------------------------------------------ 4. Escribir
 with open(salida, "w", encoding="utf-8") as f:
@@ -74,6 +86,15 @@ with open(salida, "w", encoding="utf-8") as f:
     f.write("## Revisiones de calidad\n\n| Revision | Resultado |\n| --- | --- |\n")
     for nombre, valor in calidad:
         f.write(f"| {nombre} | {valor} |\n")
+    f.write("\n## Llaves\n\n| Entidad | Llave | Filas |\n| --- | --- | --- |\n")
+    f.write(f"| Viaje | `cod_vj` (equivale a `key_viaje`) | {df.cod_vj.nunique()} |\n")
+    f.write(f"| Persona | `cod_pers` (equivale a `key_pers`) | {df.cod_pers.nunique()} |\n")
+    f.write(f"| Hogar | `cod_hg` (equivale a `key_hg`) | {df.cod_hg.nunique()} |\n\n")
+    f.write("Comprobaciones para separar la tabla en hogares, personas y viajes:\n\n")
+    f.write(f"- Cada viaje pertenece a una sola persona: {viaje_una_persona}\n")
+    f.write(f"- Cada persona pertenece a un solo hogar: {persona_un_hogar}\n")
+    f.write(f"- Los atributos de hogar ({', '.join(cols_hogar)}) tienen un solo valor por hogar: {hogar_ok}\n")
+    f.write(f"- Los atributos de persona ({', '.join(cols_persona)}) tienen un solo valor por persona: {persona_ok}\n")
     f.write("\n## Columnas\n\n")
     f.write("| Columna | Tipo | Nulos | Distintos | Resumen |\n| --- | --- | --- | --- | --- |\n")
     f.write("\n".join(filas) + "\n")
