@@ -1,5 +1,5 @@
 """
-inventario_viajes.py  (Persona 1: datos y SQL)
+inventario_viajes.py 
 
 Que hace:
   1. Lee el Excel del modulo de viajes y lo guarda como CSV en la misma carpeta.
