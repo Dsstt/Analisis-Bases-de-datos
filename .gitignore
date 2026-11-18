@@ -1,0 +1,21 @@
+# Datos: nunca se suben (microdatos de la encuesta, red descargada, salidas intermedias)
+data/
+Data/
+*.parquet
+*.zip
+
+# Secretos
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

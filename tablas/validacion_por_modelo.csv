@@ -1,0 +1,4 @@
+modelo,viajes,error_abs_medio,error_abs_mediano,cobertura,ancho_mediano
+jerarquico,72339,19.24,12.0,0.803,54.2
+linea_base,72339,22.02,15.0,0.821,71.0
+regresion,72339,19.21,11.936,0.799,58.079
