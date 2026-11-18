@@ -1,0 +1,51 @@
+# Entorno común: PostgreSQL con PostGIS (encuesta) y Neo4j con Graph Data Science (red troncal).
+# Uso: python tareas.py up   (o: docker compose up -d)
+name: tiempos-bogota
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: ${PG_USER:-equipo}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?Define PG_PASSWORD en el archivo .env}
+      POSTGRES_DB: ${PG_DB:-movilidad}
+    ports:
+      - "${PG_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql:/sql:ro
+      - ./data:/data:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-equipo} -d ${PG_DB:-movilidad}"]
+      interval: 5s
+      retries: 20
+    mem_limit: 2g
+
+  neo4j:
+    image: neo4j:5.26-community
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?Define NEO4J_PASSWORD en el archivo .env}
+      NEO4J_PLUGINS: '["graph-data-science"]'
+      NEO4J_dbms_security_procedures_unrestricted: gds.*
+      NEO4J_server_memory_heap_initial__size: 512m
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512m
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4jdata:/data
+      - neo4jplugins:/plugins
+      - ./data/red:/import/red:ro
+      - ./grafo/ejemplo:/import/ejemplo:ro
+      - ./grafo:/grafo:ro
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p '${NEO4J_PASSWORD}' 'RETURN 1' || exit 1"]
+      interval: 10s
+      retries: 30
+    mem_limit: 3g
+
+volumes:
+  pgdata:
+  neo4jdata:
+  neo4jplugins:

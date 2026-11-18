@@ -1,0 +1,22 @@
+# Instalar una vez por persona: pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=500"]
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: check-yaml
+  - repo: local
+    hooks:
+      - id: sin-datos
+        name: No subir archivos de data/ (microdatos)
+        entry: "Los archivos de data/ no se suben al repositorio. Quitalos con: git restore --staged <archivo>"
+        language: fail
+        files: "^(data|Data)/"
+      - id: sin-env
+        name: No subir el archivo .env
+        entry: "El archivo .env tiene contraseñas y no se sube."
+        language: fail
+        files: "(^|/)\\.env$"
