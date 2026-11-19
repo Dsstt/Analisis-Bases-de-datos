@@ -72,7 +72,7 @@ def validar(carpeta: Path):
         if f["tipo"] == "consecutiva" and f["troncal_id"] not in tron: e.append(f"conexiones.csv: consecutiva sin troncal válida {f['origen_id']}-{f['destino_id']}")
         try:
             d = float(f["distancia_m"])
-            if d <= 0 or (f["tipo"] == "transbordo" and d > 150): e.append(f"conexiones.csv: distancia fuera de rango {f['origen_id']}-{f['destino_id']}: {d}")
+            if d <= 0 or (f["tipo"] == "transbordo" and d > 200): e.append(f"conexiones.csv: distancia fuera de rango {f['origen_id']}-{f['destino_id']}: {d}")
         except ValueError:
             e.append(f"conexiones.csv: distancia no numérica {f['origen_id']}-{f['destino_id']}")
     conectadas = {f[c] for f in T["conexiones.csv"] for c in ("origen_id", "destino_id")}

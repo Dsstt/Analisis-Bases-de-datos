@@ -59,6 +59,18 @@ def fmt(x, dec=0):
     return t.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+def leer_shape(tipo: str):
+    """Lee el shapefile de 'UTAM' o 'ZAT' de 03_Zonificacion, ya sea extraído o dentro de su .zip."""
+    import zipfile
+    import geopandas as gpd
+    shp = next((p for p in ZONIF.glob("**/*.shp") if p.stem.upper().startswith(tipo)), None)
+    if shp:
+        return gpd.read_file(shp)
+    z = next(p for p in ZONIF.glob("*.zip") if tipo in p.name.upper())
+    interno = next(n for n in zipfile.ZipFile(z).namelist() if n.lower().endswith(".shp"))
+    return gpd.read_file(f"zip://{z}!{interno}")
+
+
 def suprimir(df: pd.DataFrame, col_n: str = "viajes", minimo: int = 10) -> pd.DataFrame:
     """Oculta las estadísticas de celdas con menos de `minimo` viajes (regla de privacidad)."""
     df = df.copy()
