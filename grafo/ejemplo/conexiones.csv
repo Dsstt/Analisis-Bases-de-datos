@@ -1,0 +1,8 @@
+origen_id,destino_id,troncal_id,distancia_m,tipo,servicios
+EJ01,EJ02,EJ-A,1235,consecutiva,A1|A2
+EJ02,EJ03,EJ-A,1235,consecutiva,A1|A2
+EJ03,EJ04,EJ-A,1235,consecutiva,A1|A2|X9
+EJ04,EJ05,EJ-A,1235,consecutiva,A1|X9
+EJ08,EJ07,EJ-B,1200,consecutiva,B1|X9
+EJ07,EJ06,EJ-B,1030,consecutiva,B1
+EJ04,EJ07,,105,transbordo,

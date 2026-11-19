@@ -1,0 +1,34 @@
+modo_principal_desagrupado,modo_principal_agrupado,viajes,modo_grupo
+Vehículo privado como conductor,AUTO,8110,automovil
+Vehículo privado como pasajero,AUTO,3758,automovil
+Auto compartido,AUTO,511,automovil
+Auto alquilado,AUTO,177,automovil
+Auto eléctrico,AUTO,30,automovil
+Bicicleta convencional como conductor,BICICLETA,5626,bicicleta
+Bicicleta con motor como conductor,BICICLETA,341,bicicleta
+Patineta/Scooter,OTRO,87,bicicleta
+Bicicleta convencional como pasajero,BICICLETA,85,bicicleta
+Sistema de Bicicletas de Bogotá (Bicicleta pública),BICICLETA,29,bicicleta
+Bicicleta con motor como pasajero,BICICLETA,23,bicicleta
+SITP – Urbano/ Complementario/Especial /Provisional,TRANSPORTE PÚBLICO,12160,bus_zonal_sitp
+Alimentador,TRANSPORTE PÚBLICO,1059,bus_zonal_sitp
+A pie (Mayores de 15 min),A PIE > 15 MIN,24932,caminata
+A pie (Menores de 15 min),A PIE <15 MIN,12392,caminata
+Motocicleta como conductor,MOTO,5547,moto
+Motocicleta como pasajero,MOTO,700,moto
+Bus/Buseta/Microbús intermunicipal,TRANSPORTE PÚBLICO,3463,otro_tp
+Bus/automóvil/Van informal o pirata,INFORMAL,664,otro_tp
+Bicitaxi,INFORMAL,165,otro_tp
+Taxi colectivo,TAXI OCUPADO,114,otro_tp
+Motocarro de pasajeros/ carga,INFORMAL,38,otro_tp
+TransMicable,TRANSPORTE PÚBLICO,28,otro_tp
+Transporte escolar,TRANSPORTE ESCOLAR,2058,otros
+Bus privado/de empresa,ESPECIAL OCUPADO,1254,otros
+Camión/Volqueta /Tractomula,OTRO,180,otros
+Otro,OTRO,57,otros
+Vehículo de tracción humana/animal,OTRO,8,otros
+Taxi convencional,TAXI OCUPADO,2217,taxi_plataformas
+Taxi solicitado por app,TAXI OCUPADO,936,taxi_plataformas
+Transporte individual app móvil (placa blanca/amarilla),ESPECIAL OCUPADO,728,taxi_plataformas
+TransMilenio,TRANSPORTE PÚBLICO,12296,tm_troncal
+Bus Dual,TRANSPORTE PÚBLICO,401,tm_troncal

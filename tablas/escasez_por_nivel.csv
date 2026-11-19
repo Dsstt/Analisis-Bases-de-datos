@@ -1,0 +1,6 @@
+nivel,definicion,celdas_con_datos,celdas_>=20,viajes_cubiertos_>=20,celdas_>=30,viajes_cubiertos_>=30,celdas_>=50,viajes_cubiertos_>=50
+1,"UPZ-UPZ, modo, franja",33052,312,0.208,197,0.171,114,0.128
+2,"UPL-UPL, modo, franja",12694,523,0.446,280,0.366,132,0.291
+3,"UPL origen, modo, franja, distancia",5596,837,0.669,538,0.57,286,0.437
+4,"modo, franja, distancia",249,216,0.996,198,0.99,173,0.976
+5,"modo, distancia",63,60,0.999,59,0.999,59,0.999
