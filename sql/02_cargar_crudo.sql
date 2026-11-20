@@ -13,13 +13,9 @@ BEGIN;
 TRUNCATE crudo.viajes, crudo.zat_geom;
 
 -- CSV de la encuesta: separador ';', codificacion Windows-1252, con encabezado.
-COPY crudo.viajes
-FROM '/data/crudo_eodh/05_Base datos procesada/CSV/d. Modulo viajes.csv'
-WITH (FORMAT csv, DELIMITER ';', HEADER true, ENCODING 'WIN1252');
+\copy crudo.viajes FROM '/data/crudo_eodh/05_Base datos procesada/CSV/d. Modulo viajes.csv' WITH (FORMAT csv, DELIMITER ';', HEADER true, ENCODING 'WIN1252')
 
-COPY crudo.zat_geom
-FROM '/data/limpio/zat_geom.csv'
-WITH (FORMAT csv, HEADER true);
+\copy crudo.zat_geom FROM '/data/limpio/zat_geom.csv' WITH (FORMAT csv, HEADER true)
 
 -- Registro de la carga. Filas esperadas segun el inventario de la encuesta.
 INSERT INTO crudo.control_carga (archivo, filas_esperadas, filas_cargadas, suma_verificacion)
