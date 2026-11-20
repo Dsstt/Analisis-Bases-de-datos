@@ -16,7 +16,7 @@ def archivos_versionados():
 def test_no_hay_datos_versionados():
     permitidos = {"Data/Crudo/viajes.csv", "Data/Crudo/viajes.xlsx"}  # decisión del equipo, ver docs/decisiones.md
     malos = [f for f in archivos_versionados()
-             if (f.lower().startswith("data/") and f not in permitidos) or f.endswith(".env")](".env")]
+             if (f.lower().startswith("data/") and f not in permitidos) or f.endswith(".env")]
     assert not malos, f"Archivos que no deben estar en el repositorio: {malos[:10]}"
 
 
