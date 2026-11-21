@@ -32,6 +32,3 @@ Diseñar e implementar una base de datos relacional y gráfica integrada de movi
 Cada sección la escribe quien hizo ese frente. Las figuras de `figuras/` se generan con scripts (Persona 1); ninguna cifra se escribe a mano.
 
 
-
-Cada sección la escribe quien hizo ese frente. Las figuras de `figuras/` se generan con scripts (Persona 1); ninguna cifra se escribe a mano.
-
