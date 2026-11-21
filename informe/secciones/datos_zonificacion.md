@@ -1,1 +1,3 @@
-# (Datos, zonificación y procesamiento SQL): Persona 1
+# Datos, zonificación y procesamiento SQL
+
+*Responsable: Persona 1*
