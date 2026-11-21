@@ -3,7 +3,7 @@
 - La encuesta usa **ZAT** (1156 con viajes de origen), **UTAM** y **UPL**; no trae UPZ como variable.
 - El shapefile de UTAM tiene 142 unidades, 116 en Bogotá. En Bogotá el código de UTAM coincide con el número de UPZ (UTAM35 = Ciudad Jardín, UTAM100 = Galerías, UTAM101 = Teusaquillo), así que **UTAM se usa como UPZ** sin tabla de solape.
 - Cada ZAT pertenece a una sola UTAM (0 ZAT con más de una). UTAM de Bogotá con más de una UPL: 0.
-- Al cruzar las 116 UTAM de Bogotá con la información correspondiente al reporte de UPZ en el año 2023 , ** las 111 UTAM Urbanas coinciden 1 a 1 con su respectiva UPZ**  sin agrupaciones ni particiones entre zonas, así mismo las **UPR 1, 3, 4 y 5* coinciden con su UPZ en la capa geografica, La unidad restante (`UPR2` — *UPR Cerros Orientales* tiene una superposición del 3% con respecto de `UPZ92 La Macarena`).
+- Al cruzar las 116 UTAM de Bogotá con la información correspondiente al reporte de UPZ en el año 2023 , **las 111 UTAM Urbanas coinciden 1 a 1 con su respectiva UPZ**  sin agrupaciones ni particiones entre zonas, así mismo las **UPR 1, 3, 4 y 5* coinciden con su UPZ en la capa geografica, La unidad restante (`UPR2` — *UPR Cerros Orientales* tiene una superposición del 3% con respecto de `UPZ92 La Macarena`).
 
 ## Tiempo de espera
 
