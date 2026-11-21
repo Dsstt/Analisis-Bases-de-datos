@@ -9,9 +9,9 @@
 ---
 
 ## Introducción
-Bogotá cuenta con diversas fuentes de información relacionadas con la movilidad urbana. Entre ellas se encuentra la Encuesta de Movilidad 2023 de la Secretaría Distrital de Movilidad, que contiene información sobre personas, hogares, vehículos, viajes y etapas de desplazamiento, además de información de zonificación. Esta fuente permite analizar viajes reales realizados por sus habitantes
+Bogotá cuenta con diversas fuentes de información relacionadas con la movilidad urbana. Entre ellas se encuentra la Encuesta de Movilidad 2023 de la Secretaría Distrital de Movilidad, que contiene información sobre personas, hogares, vehículos, viajes y etapas de desplazamiento, además de información de zonificación. Esta fuente permite analizar viajes reales realizados por sus habitantes.
 
-Este proyecto propone integrar esta información en la construcción de una base de datos relacional con los registros históricos, complementados con un modelo de base de datos gráfica en Neo4j que represente la red de estaciones y rutas como un grafo[cite: 10]. Esta doble representación permite, por un lado, realizar consultas SQL y un análisis estadístico sobre los tiempos de espera, y por otro, aplicar algoritmos de teoría de grafos para identificar estaciones críticas, rutas óptimas y patrones de conectividad
+Este proyecto propone integrar esta información en la construcción de una base de datos relacional con los registros históricos, complementados con un modelo de base de datos gráfica en Neo4j que represente la red de estaciones y rutas como un grafo. Esta doble representación permite, por un lado, realizar consultas SQL y un análisis estadístico sobre los tiempos de espera, y por otro, aplicar algoritmos de teoría de grafos para identificar estaciones críticas, rutas óptimas y patrones de conectividad.
 
 ## Pregunta de Investigación
 ¿Cómo utilizar información histórica de movilidad de Bogotá para estimar el tiempo de viaje entre diferentes zonas de origen y destino, considerando el medio de transporte, las características del viaje y la disponibilidad de rutas?
