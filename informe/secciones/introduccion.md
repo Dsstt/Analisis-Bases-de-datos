@@ -27,6 +27,11 @@ Diseñar e implementar una base de datos relacional y gráfica integrada de movi
 * Estimar el tiempo esperado de viaje y proporcionar un intervalo o rango de duración basado en viajes observados con características similares.
 * El resultado busca aportar una herramienta analítica que evidencie las zonas de la ciudad con mayor déficit de servicio.
 
+---
+
+Cada sección la escribe quien hizo ese frente. Las figuras de `figuras/` se generan con scripts (Persona 1); ninguna cifra se escribe a mano.
+
+
 
 Cada sección la escribe quien hizo ese frente. Las figuras de `figuras/` se generan con scripts (Persona 1); ninguna cifra se escribe a mano.
 
