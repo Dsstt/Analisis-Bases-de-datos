@@ -84,7 +84,7 @@ class EstimadorJerarquico:
         destino: str,
         modo: str,
         franja: str,
-        minimo: int = 30,
+        minimo: int = 10,
         rango_dist: str | None = None,
     ) -> dict[str, float | int | None]:
         """Estima mediana (P50) e intervalo P10-P90 usando el primer nivel con n >= minimo."""
@@ -118,7 +118,7 @@ class EstimadorJerarquico:
 
         return {"p50": None, "p10": None, "p90": None, "n": 0, "nivel": None}
 
-    def predecir_df(self, df: pd.DataFrame, minimo: int = 30) -> pd.DataFrame:
+    def predecir_df(self, df: pd.DataFrame, minimo: int = 10) -> pd.DataFrame:
         """Predicción vectorizada sobre un DataFrame (útil para validación cruzada)."""
         out = pd.DataFrame(
             {"p10": np.nan, "p50": np.nan, "p90": np.nan, "nivel": np.nan, "n": np.nan},
@@ -139,7 +139,7 @@ def estimar(
     modo: str,
     franja: str,
     viajes: pd.DataFrame,
-    minimo: int = 30,
+    minimo: int = 10,
     mapa_utam_upl: dict[str, str] | None = None,
     rangos_od: dict[tuple[str, str], str] | None = None,
     rango_dist: str | None = None,

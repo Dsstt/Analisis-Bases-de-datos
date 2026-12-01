@@ -124,8 +124,8 @@ def construir_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--minimo",
         type=int,
-        default=30,
-        help="Mínimo de viajes exigidos por celda en el estimador jerárquico (por defecto: 30)",
+        default=10,
+        help="Mínimo de viajes exigidos por celda en el estimador jerárquico (por defecto: 10)",
     )
     parser.add_argument(
         "--rango-dist",
