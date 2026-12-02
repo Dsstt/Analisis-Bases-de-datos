@@ -16,7 +16,7 @@ python integracion/tabla_deficit_acceso.py   # escribe tablas/deficit_transporte
 | `tablas/poblacion_upz_2023.csv` | `integracion/preparar_poblacion.py`, desde el Excel de proyecciones en `data/zonas/poblacion/` | Sí |
 | `tablas/equivalencia_zat_utam_upl.csv` | `analisis/01_preparar_viajes.py` | Sí |
 | `tablas/tiempos_upl_tm_pico_manana.csv` | `analisis/04_tiempos_agregados.py` | Sí |
-| `data/red/limpio/zona_estacion.csv` y `upz.csv` | `grafo/gtfs_a_csv.py` (los mismos archivos que carga Neo4j) | No: se regeneran con el script o se descomprimen de `red_limpio_2023_v2.zip` |
+| `data/red/limpio/zona_estacion.csv` y `upz.csv` | `grafo/gtfs_a_csv.py` (los mismos archivos que carga Neo4j) | No: se regeneran con el script o se descomprimen de `red_limpio_2023_v3.zip` |
 
 ## Método
 
@@ -53,7 +53,7 @@ En total: 29 UPZ en nivel Alto, 73 en Medio y 10 en Bajo. Dos UPZ tienen un comp
 
 | Problema | Efecto | Corrección |
 | --- | --- | --- |
-| La UPL de `upz.csv` usaba la numeración oficial del POT y la tabla de tiempos usa la de la encuesta (Bosa es 17 en una y 23 en la otra) | Ninguna UPZ recibía los datos de su UPL: Bosa Central tomaba los viajes y tiempos de Chapinero | La UPL se toma de la equivalencia de la encuesta (`upl_encuesta`); la oficial queda como `upl_oficial` solo para mostrar |
+| La UPL de `upz.csv` usaba la numeración oficial de UPL y la tabla de tiempos usa la de la encuesta (Bosa es 17 en una y 23 en la otra) | Ninguna UPZ recibía los datos de su UPL: Bosa Central tomaba los viajes y tiempos de Chapinero | La UPL se toma de la equivalencia de la encuesta (`upl_encuesta`); la oficial queda como `upl_oficial` solo para mostrar |
 | `tiempo_total = mediana de duración + mediana de espera` | La espera se contaba dos veces: la duración del viaje ya la incluye | Se usa solo la duración |
 | Los vacíos se llenaban con 0 antes de normalizar | Las 6 UPZ sin dato de tiempo quedaban entre las mejor atendidas (5 en nivel Bajo) | Los vacíos se dejan vacíos y se marcan |
 | Demanda = viajes de TransMilenio que salen de la UPL, repartidos por población | Los viajes de regreso del trabajo inflaban las zonas de empleo; además mide uso actual, que es bajo justo donde no hay estaciones | Demanda = población (los usuarios potenciales que describía la versión original) |

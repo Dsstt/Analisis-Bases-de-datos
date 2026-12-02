@@ -4,8 +4,9 @@
 
 Lee data/zonas/poblacion/poblacion-bogota2018-2024UPZ.xlsx (hoja "UPZ Bogota 2018_2024"; fuente en
 docs/fuentes.md). El Excel no se sube; el CSV resultante (112 filas, solo totales públicos) sí.
-La columna upl_oficial es la numeración del POT (Decreto 555 de 2021), que NO es la misma de la
-encuesta: para cruzar con la encuesta se usa upl_encuesta en tabla_deficit_acceso.py.
+La columna upl_oficial es la numeración de UPL que traía la primera versión de upz.csv (la oficial
+del Distrito, según la Persona 4). NO es la misma de la encuesta: para cruzar con la encuesta se usa
+upl_encuesta en tabla_deficit_acceso.py.
 """
 from pathlib import Path
 
@@ -15,7 +16,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 EXCEL = RAIZ / "data" / "zonas" / "poblacion" / "poblacion-bogota2018-2024UPZ.xlsx"
 SALIDA = RAIZ / "tablas" / "poblacion_upz_2023.csv"
 
-# UPL oficial (POT) de cada UPZ, tal como la registró la Persona 4 en la primera versión de upz.csv.
+# UPL oficial de cada UPZ, tal como la registró la Persona 4 en la primera versión de upz.csv.
 UPL_OFICIAL = {
     "1": 7, "2": 7, "3": 7, "9": 26, "10": 26, "11": 26, "12": 26, "13": 25, "14": 25, "15": 25, "16": 25,
     "17": 8, "18": 8, "19": 8, "20": 27, "21": 33, "22": 33, "23": 8, "24": 27, "25": 27, "26": 29, "27": 9,

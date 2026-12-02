@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import argparse
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 
 from analisis.comun import LIMPIO, fmt, utam_norm
-from estimacion.estimador import EstimadorJerarquico
+from estimacion.estimador import MINIMO, MINIMO_RESPALDO, EstimadorJerarquico, cargar_rangos_od
 
 MODOS_VALIDOS = [
     "tm_troncal",
@@ -30,6 +30,18 @@ FRANJAS_VALIDAS = [
 ]
 
 RANGOS_VALIDOS = ["0-1", "1-2", "2-4", "4-7", "7-12", "12-20", "20+"]
+
+# Velocidad máxima creíble (km/h), la misma de la limpieza. Una estimación cuya distancia mínima del
+# rango no se puede recorrer en su mediana a esa velocidad se descarta de la comparación: pasa con
+# caminatas en celdas de 12-20 km, que tienen viajes con distancias mal registradas en la encuesta.
+VEL_MAX_KMH = {"caminata": 8, "bicicleta": 35}
+
+
+def es_verosimil(modo: str, res: dict, rango: str | None) -> bool:
+    if rango is None or res["p50"] is None:
+        return True
+    km_minimos = float(rango.split("-")[0].rstrip("+"))
+    return km_minimos / (float(res["p50"]) / 60) <= VEL_MAX_KMH.get(modo, 90)
 
 DESCRIPCION_NIVELES = {
     1: "Nivel 1 (UTAM origen, UTAM destino, modo, franja)",
@@ -79,6 +91,8 @@ def evaluar_todos_los_modos(
     sin_datos: list[str] = []
 
     for modo in MODOS_VALIDOS:
+        if modo == "otros":   # transporte escolar, de empresa, camión...: no es una alternativa que se elija
+            continue
         res = estimador.estimar(
             origen=origen,
             destino=destino,
@@ -87,14 +101,15 @@ def evaluar_todos_los_modos(
             minimo=minimo,
             rango_dist=rango_dist,
         )
-        if res["nivel"] is None:
+        if res["nivel"] is None or not es_verosimil(modo, res, rango_dist):
             sin_datos.append(modo)
         else:
             disponibles.append({"modo": modo, **res})
 
-    # Ordena por menor mediana (P50); desempata por nivel espacial más fino y menor ancho P10-P90
+    # Primero las estimaciones de confianza normal; luego por menor mediana (P50), nivel más fino y menor ancho
     disponibles.sort(
         key=lambda item: (
+            item.get("confianza") == "baja",
             float(item["p50"]),
             int(item["nivel"]),
             float(item["p90"]) - float(item["p10"]),
@@ -124,8 +139,8 @@ def construir_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--minimo",
         type=int,
-        default=10,
-        help="Mínimo de viajes exigidos por celda en el estimador jerárquico (por defecto: 10)",
+        default=MINIMO,
+        help=f"Mínimo de viajes exigidos por celda en el estimador jerárquico (por defecto: {MINIMO})",
     )
     parser.add_argument(
         "--rango-dist",
@@ -165,11 +180,17 @@ def main(argv: list[str] | None = None) -> int:
         print(str(exc), file=sys.stderr)
         return 1
 
-    estimador = EstimadorJerarquico(viajes)
+    # Rango de distancia para cualquier par de UTAM (tablas/distancia_utam.csv); sin esa tabla,
+    # solo se conocen los pares que aparecen en la encuesta.
+    estimador = EstimadorJerarquico(viajes, rangos_od=cargar_rangos_od())
+    desconocidas = [z for z in (origen, destino) if z not in estimador.mapa_utam_upl]
+    if desconocidas:
+        print(f"Zona desconocida: {', '.join(desconocidas)}. Usa códigos de UTAM o UPR de Bogotá, por ejemplo UTAM35 o UPR1.",
+              file=sys.stderr)
+        return 1
 
-    rango = args.rango_dist
-    if rango is None and (origen, destino) not in estimador.rangos_od:
-        rango = estimador.rangos_od.get((destino, origen))
+    rango = (args.rango_dist or estimador.rangos_od.get((origen, destino))
+             or estimador.rangos_od.get((destino, origen)))
 
     modo_unico = None if args.modo == "todos" else args.modo
     comparar = args.comparar_modos or (args.modo == "todos")
@@ -238,6 +259,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Intervalo (P10 - P90):  {fmt(resultado_base['p10'], 1)} - {fmt(resultado_base['p90'], 1)} min")
             print(f"Viajes en la celda (n): {fmt(resultado_base['n'])} (mínimo exigido: {args.minimo})")
             print(f"Nivel utilizado:        {DESCRIPCION_NIVELES[nivel]}")
+            if resultado_base.get("confianza") == "baja":
+                print(f"Confianza baja: ninguna celda llegó a {args.minimo} viajes; se usó una de {resultado_base['n']}.")
+            if not es_verosimil(modo_unico, resultado_base, rango):
+                print(f"Advertencia: {fmt(resultado_base['p50'], 1)} min es poco creíble en {modo_unico} para {rango} km; "
+                      "la celda tiene viajes con distancias mal registradas.")
 
     if comparar:
         if not disponibles:
@@ -247,22 +273,24 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
 
-        print("\nComparación entre modos disponibles (ordenados por mediana P50):")
-        print(f"{'Modo':<18} {'P50 (min)':>10} {'P10 - P90 (min)':>18} {'Viajes':>8} {'Nivel':>6}")
-        print("-" * 64)
+        print("\nComparación entre modos disponibles (por mediana P50; los de confianza baja al final):")
+        print(f"{'Modo':<25} {'P50 (min)':>10} {'P10 - P90 (min)':>18} {'Viajes':>8} {'Nivel':>6}")
+        print("-" * 71)
         for item in disponibles:
-            marca = " *" if item["modo"] == modo_unico else ""
+            marca = (" *" if item["modo"] == modo_unico else "") + (" (baja)" if item.get("confianza") == "baja" else "")
             etiqueta_modo = f"{item['modo']}{marca}"
             rango_txt = f"{fmt(item['p10'], 1)} - {fmt(item['p90'], 1)}"
             print(
-                f"{etiqueta_modo:<18} {fmt(item['p50'], 1):>10} {rango_txt:>18} "
+                f"{etiqueta_modo:<25} {fmt(item['p50'], 1):>10} {rango_txt:>18} "
                 f"{fmt(item['n']):>8} {int(item['nivel']):>6}"
             )
 
         if sin_datos:
-            print(f"Modos sin mínimo de {args.minimo} viajes: {', '.join(sin_datos)}")
+            print(f"Modos sin estimación (menos de {min(args.minimo, MINIMO_RESPALDO)} viajes o resultado poco creíble): {', '.join(sin_datos)}")
 
         assert recomendacion is not None
+        if len({int(item["nivel"]) for item in disponibles}) > 1:
+            print("Ojo: los modos se estimaron con niveles distintos; un nivel más alto es menos específico del par.")
         print(
             f"\nRecomendación más corta: {recomendacion['modo']} "
             f"(mediana {fmt(recomendacion['p50'], 1)} min; "

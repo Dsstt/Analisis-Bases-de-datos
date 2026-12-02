@@ -1,7 +1,17 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+
+# Mínimo de viajes por celda. 30 es el valor del plan y el validado (ver tablas/sensibilidad_minimo.csv).
+# Es distinto del mínimo de 10 de la regla de privacidad, que solo aplica a las tablas publicadas.
+MINIMO = 30
+# Respaldo: si ningún nivel llega a MINIMO, se usa el primero con al menos MINIMO_RESPALDO viajes y la
+# estimación se marca con confianza "baja". Así se responde (con aviso) en vez de no responder.
+MINIMO_RESPALDO = 10
+TABLA_DISTANCIAS = Path(__file__).resolve().parents[1] / "tablas" / "distancia_utam.csv"
 
 NIVELES = [
     ["utam_ori", "utam_des", "modo_grupo", "franja"],
@@ -19,6 +29,17 @@ def clasificar_rango_dist(distancia_km: float) -> str:
     """Convierte una distancia en km al tramo ordinal usado en los niveles 3 a 5."""
     idx = int(np.digitize(distancia_km, BINS_DIST[1:-1], right=False))
     return LABELS_DIST[idx]
+
+
+def cargar_rangos_od(ruta: Path = TABLA_DISTANCIAS) -> dict[tuple[str, str], str]:
+    """Rango de distancia de cada par de UTAM, para cualquier par (también los que la encuesta no observó).
+
+    Lo genera estimacion/distancias_utam.py. Si el archivo no existe, devuelve un diccionario vacío.
+    """
+    if not ruta.exists():
+        return {}
+    d = pd.read_csv(ruta, dtype=str)
+    return dict(zip(zip(d["utam_ori"], d["utam_des"]), d["rango_dist"]))
 
 
 def calcular_estadisticas(df: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
@@ -61,20 +82,14 @@ class EstimadorJerarquico:
         if mapa_utam_upl:
             self.mapa_utam_upl.update(mapa_utam_upl)
 
-        # Catálogo (utam_ori, utam_des) -> rango_dist
+        # Catálogo (utam_ori, utam_des) -> rango_dist, con la MEDIANA de la distancia de los viajes del par.
+        # (Antes se tomaba el rango del primer viaje: el 31 % de los pares tiene viajes en varios rangos.)
         self.rangos_od: dict[tuple[str, str], str] = {}
-        if {"utam_ori", "utam_des", "rango_dist"}.issubset(validos.columns):
-            pares_od = (
-                validos[["utam_ori", "utam_des", "rango_dist"]]
-                .dropna()
-                .drop_duplicates(subset=["utam_ori", "utam_des"])
-            )
-            self.rangos_od.update(
-                {
-                    (row.utam_ori, row.utam_des): row.rango_dist
-                    for row in pares_od.itertuples(index=False)
-                }
-            )
+        if {"utam_ori", "utam_des", "distancia_km"}.issubset(validos.columns):
+            cols = ["utam_ori", "utam_des", "distancia_km"]
+            ambos = pd.concat([validos[cols], validos[["utam_des", "utam_ori", "distancia_km"]].set_axis(cols, axis=1)])
+            med = ambos.groupby(["utam_ori", "utam_des"])["distancia_km"].median().dropna()   # igual en ambos sentidos
+            self.rangos_od.update({par: clasificar_rango_dist(d) for par, d in med.items()})
         if rangos_od:
             self.rangos_od.update(rangos_od)
 
@@ -84,10 +99,14 @@ class EstimadorJerarquico:
         destino: str,
         modo: str,
         franja: str,
-        minimo: int = 10,
+        minimo: int = MINIMO,
         rango_dist: str | None = None,
-    ) -> dict[str, float | int | None]:
-        """Estima mediana (P50) e intervalo P10-P90 usando el primer nivel con n >= minimo."""
+        minimo_respaldo: int | None = MINIMO_RESPALDO,
+    ) -> dict[str, float | int | str | None]:
+        """Estima mediana (P50) e intervalo P10-P90 usando el primer nivel con n >= minimo.
+
+        Si ninguno llega, usa el primero con n >= minimo_respaldo y marca confianza "baja".
+        """
         upl_ori = self.mapa_utam_upl.get(origen)
         upl_des = self.mapa_utam_upl.get(destino)
         rango = rango_dist if rango_dist is not None else self.rangos_od.get((origen, destino))
@@ -100,36 +119,45 @@ class EstimadorJerarquico:
             5: (modo, rango) if rango else None,
         }
 
-        for nivel in range(1, 6):
-            clave = claves_por_nivel[nivel]
-            if clave is None:
-                continue
-            tabla = self.tablas[nivel]
-            if clave in tabla.index:
-                fila = tabla.loc[clave]
-                if int(fila["n"]) >= minimo:
+        umbrales = [(minimo, "normal")]
+        if minimo_respaldo is not None and minimo_respaldo < minimo:
+            umbrales.append((minimo_respaldo, "baja"))
+        for umbral, confianza in umbrales:
+            for nivel in range(1, 6):
+                clave = claves_por_nivel[nivel]
+                if clave is None or clave not in self.tablas[nivel].index:
+                    continue
+                fila = self.tablas[nivel].loc[clave]
+                if int(fila["n"]) >= umbral:
                     return {
                         "p50": float(fila["p50"]),
                         "p10": float(fila["p10"]),
                         "p90": float(fila["p90"]),
                         "n": int(fila["n"]),
                         "nivel": nivel,
+                        "confianza": confianza,
                     }
 
-        return {"p50": None, "p10": None, "p90": None, "n": 0, "nivel": None}
+        return {"p50": None, "p10": None, "p90": None, "n": 0, "nivel": None, "confianza": None}
 
-    def predecir_df(self, df: pd.DataFrame, minimo: int = 10) -> pd.DataFrame:
-        """Predicción vectorizada sobre un DataFrame (útil para validación cruzada)."""
+    def predecir_df(self, df: pd.DataFrame, minimo: int = MINIMO,
+                    minimo_respaldo: int | None = MINIMO_RESPALDO) -> pd.DataFrame:
+        """Predicción vectorizada sobre un DataFrame (útil para validación cruzada), con el mismo respaldo."""
         out = pd.DataFrame(
-            {"p10": np.nan, "p50": np.nan, "p90": np.nan, "nivel": np.nan, "n": np.nan},
+            {"p10": np.nan, "p50": np.nan, "p90": np.nan, "nivel": np.nan, "n": np.nan, "confianza": None},
             index=df.index,
         )
-        for k, cols in enumerate(NIVELES, start=1):
-            stats_k = self.tablas[k].reset_index()
-            s = df[cols].merge(stats_k, on=cols, how="left").set_index(df.index)
-            usar = out["nivel"].isna() & (s["n"] >= minimo)
-            out.loc[usar, ["p10", "p50", "p90", "n"]] = s.loc[usar, ["p10", "p50", "p90", "n"]]
-            out.loc[usar, "nivel"] = k
+        umbrales = [(minimo, "normal")]
+        if minimo_respaldo is not None and minimo_respaldo < minimo:
+            umbrales.append((minimo_respaldo, "baja"))
+        stats = {k: self.tablas[k].reset_index() for k in self.tablas}
+        for umbral, confianza in umbrales:
+            for k, cols in enumerate(NIVELES, start=1):
+                s = df[cols].merge(stats[k], on=cols, how="left").set_index(df.index)
+                usar = out["nivel"].isna() & (s["n"] >= umbral)
+                out.loc[usar, ["p10", "p50", "p90", "n"]] = s.loc[usar, ["p10", "p50", "p90", "n"]]
+                out.loc[usar, "nivel"] = k
+                out.loc[usar, "confianza"] = confianza
         return out
 
 
@@ -139,7 +167,8 @@ def estimar(
     modo: str,
     franja: str,
     viajes: pd.DataFrame,
-    minimo: int = 10,
+    minimo: int = MINIMO,
+    minimo_respaldo: int | None = MINIMO_RESPALDO,
     mapa_utam_upl: dict[str, str] | None = None,
     rangos_od: dict[tuple[str, str], str] | None = None,
     rango_dist: str | None = None,
@@ -157,4 +186,5 @@ def estimar(
         franja=franja,
         minimo=minimo,
         rango_dist=rango_dist,
+        minimo_respaldo=minimo_respaldo,
     )

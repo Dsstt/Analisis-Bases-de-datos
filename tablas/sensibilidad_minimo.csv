@@ -1,0 +1,5 @@
+minimo,error_abs_medio,error_abs_mediano,cobertura,ancho_mediano,pct_niveles_1_3,pct_confianza_baja,pct_sin_estimacion
+10,19.51,12.0,0.762,49.5,78.3,0.0,0.01
+20,19.32,12.0,0.792,52.0,63.4,0.07,0.01
+30,19.26,12.0,0.804,54.2,53.4,0.08,0.01
+50,19.25,12.0,0.814,55.2,41.0,0.11,0.01
