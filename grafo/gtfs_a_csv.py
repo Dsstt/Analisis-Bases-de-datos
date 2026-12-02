@@ -303,8 +303,14 @@ def main(a):
         for e, dist in d[d <= MAX_PUENTE_M].items():
             puente.append((r.upz_codigo, e, round(float(dist), 1)))
 
-    # 10. Paradas de cada servicio (para conectividad con un transbordo)
-    sp = [(r.route_short_name, r.route_id, i, cod[s]) for _, r in pat.iterrows() for i, s in enumerate(r.patron, 1) if s in cod]
+    # 10. Paradas de cada servicio (para conectividad con un transbordo). Una ruta puede tener varios
+    #     patrones (51 de 101: recorridos cortos, variantes); cada uno lleva su id: <ruta_id>-<k>, con k = 1
+    #     el patrón con más viajes de la ruta.
+    pat = pat.assign(clave=pat["patron"].map(lambda p: "|".join(p)))
+    pat = pat.sort_values(["route_id", "viajes", "clave"], ascending=[True, False, True])
+    pat["patron_id"] = pat["route_id"] + "-" + (pat.groupby("route_id").cumcount() + 1).astype(str)
+    sp = [(r.route_short_name, r.route_id, r.patron_id, r.viajes, i, cod[s])
+          for _, r in pat.iterrows() for i, s in enumerate(r.patron, 1) if s in cod]
 
     # 11. Escribir
     pd.DataFrame([(t, TRONCALES.get(t, t)) for t in sorted(set(tron.values()), key=lambda t: int(t[1:]))],
@@ -314,7 +320,7 @@ def main(a):
     pd.DataFrame(con, columns=["origen_id", "destino_id", "troncal_id", "distancia_m", "tipo", "servicios"]).to_csv(salida / "conexiones.csv", index=False)
     z[["upz_codigo", "nombre", "upl"]].sort_values("upz_codigo").to_csv(salida / "upz.csv", index=False)
     pd.DataFrame(puente, columns=["upz_codigo", "estacion_id", "distancia_m"]).to_csv(salida / "zona_estacion.csv", index=False)
-    pd.DataFrame(sp, columns=["servicio", "ruta_id", "orden", "estacion_id"]).to_csv(salida / "servicio_paradas.csv", index=False)
+    pd.DataFrame(sp, columns=["servicio", "ruta_id", "patron_id", "viajes_dia", "orden", "estacion_id"]).to_csv(salida / "servicio_paradas.csv", index=False)
 
     n_tr = sum(c[4] == "transbordo" for c in con)
     print(f"Estaciones: {len(est)} · troncales: {len(set(tron.values()))} · conexiones consecutivas: {len(con) - n_tr} · transbordos: {n_tr}")
