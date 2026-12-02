@@ -39,6 +39,10 @@ mf = agregar(v, ["modo_grupo", "franja"])
 mf.round(1).to_csv(TABLAS / "tiempos_modo_franja.csv", index=False)
 tp = agregar(v[v["modo_grupo"].isin(["tm_troncal", "bus_zonal_sitp"])], ["upl_ori", "modo_grupo"])
 tp.round(1).to_csv(TABLAS / "tiempos_upl_transporte_publico.csv", index=False)
+# TransMilenio troncal en pico de la mañana por UPL de origen: a esa hora casi todos los viajes salen
+# de la casa, así que describe el tiempo de quienes viven en la UPL (insumo del índice de déficit).
+tpm = agregar(v[(v["modo_grupo"] == "tm_troncal") & (v["franja"] == "pico_manana")], ["upl_ori"])
+tpm.round(1).to_csv(TABLAS / "tiempos_upl_tm_pico_manana.csv", index=False)
 
 orden = ["pico_manana", "valle", "pico_tarde", "noche"]
 piv = mf.pivot(index="modo_grupo", columns="franja", values="mediana_min")[orden]
@@ -52,6 +56,7 @@ md += ["", "## Espera mediana en transporte público (minutos)", "",
        "| Modo | Pico mañana | Valle | Pico tarde | Noche |", "| --- | --- | --- | --- | --- |"]
 for g in ["tm_troncal", "bus_zonal_sitp", "otro_tp"]:
     md.append(f"| {g} | " + " | ".join("–" if pd.isna(x) else fmt(x) for x in espv.loc[g]) + " |")
-md += ["", "Detalle por UPL de origen para TransMilenio troncal y SITP en `tablas/tiempos_upl_transporte_publico.csv`."]
+md += ["", "Detalle por UPL de origen para TransMilenio troncal y SITP en `tablas/tiempos_upl_transporte_publico.csv`, "
+       "y solo TransMilenio troncal en pico de la mañana en `tablas/tiempos_upl_tm_pico_manana.csv`."]
 (DOCS / "tiempos_agregados.md").write_text("\n".join(md), encoding="utf-8")
 print("\n".join(md))

@@ -14,3 +14,5 @@ Toda decisión que cambie el plan se anota aquí con fecha, autor y motivo. La t
 | 2026-11-16 | Estimador | Jerárquico de cinco niveles con mínimo de 30 viajes como principal; regresión como comparación. | 60 % de los viajes se resuelve en los niveles 1 a 3 y ambos modelos empatan (ver `docs/prototipo_estimador.md`). | Equipo |
 | 2026-11-16 | Pliegues | `fold` = md5('em2023' + key_hg), primeros 8 hexadecimales, mod 5. | `hashtext` de PostgreSQL no es reproducible desde Python. | Equipo |
 | 2026-11-16 | Carpetas | Nombres de carpetas en minúscula (`data/`, `docs/`, `sql/`). | Linux y Docker distinguen mayúsculas; los scripts usan minúsculas. | Persona 2 |
+| 2026-12-02 | Índice de déficit | Componentes: población (0,40), estaciones a 800 m (0,40) y tiempo en TransMilenio en pico de la mañana por UPL (0,20), con normalización mínimo-máximo. Reemplaza los tres componentes del plan. | Propuesta de la Persona 4, corregida en revisión. | Persona 4 y 2 |
+| 2026-12-02 | UPL en cruces con la encuesta | Se usa la numeración de UPL de la encuesta; la oficial del POT queda solo para mostrar. | Son numeraciones distintas (Bosa = 17 oficial, 23 en la encuesta). | Persona 2 |
