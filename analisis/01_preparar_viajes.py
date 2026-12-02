@@ -8,7 +8,7 @@ Produce:
 import numpy as np
 import pandas as pd
 import geopandas as gpd
-from comun import (leer, num, utam_norm, fold_hogar, fmt, ZONIF, LIMPIO, DOCS, TABLAS)
+from comun import (leer, num, utam_norm, fold_hogar, fmt, leer_shape, LIMPIO, DOCS, TABLAS)
 
 LIMPIO.mkdir(parents=True, exist_ok=True); DOCS.mkdir(exist_ok=True); TABLAS.mkdir(exist_ok=True)
 T = {t: leer(t) for t in ["hogares", "vehiculos", "personas", "viajes", "etapas"]}
@@ -33,8 +33,8 @@ n_et = eta.groupby("key_viaje").size()
 etapas_ok = (num(vj.set_index("key_viaje")["etapas"]).reindex(n_et.index) == n_et).mean()
 
 # --------------------------------------------------------------- zonificación
-utam = gpd.read_file(next(ZONIF.glob("utam/**/*.shp"))).to_crs(3116)
-zat = gpd.read_file(next(ZONIF.glob("zat/**/*.shp"))).to_crs(3116)
+utam = leer_shape("UTAM").to_crs(3116)
+zat = leer_shape("ZAT").to_crs(3116)
 utam["UTAM"] = utam_norm(utam["UTAM"])
 zat = zat[zat["ZAT"].notna()].copy()
 zat["zat"] = zat["ZAT"].astype(int).astype(str)
