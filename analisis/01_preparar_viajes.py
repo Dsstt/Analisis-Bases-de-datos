@@ -7,7 +7,6 @@ Produce:
 """
 import numpy as np
 import pandas as pd
-import geopandas as gpd
 from comun import (leer, num, utam_norm, fold_hogar, fmt, leer_shape, LIMPIO, DOCS, TABLAS)
 
 LIMPIO.mkdir(parents=True, exist_ok=True); DOCS.mkdir(exist_ok=True); TABLAS.mkdir(exist_ok=True)

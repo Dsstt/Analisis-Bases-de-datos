@@ -9,7 +9,10 @@ Reglas (anotadas en docs/decisiones.md):
   - Conexiones físicas: pares de estaciones consecutivas en algún viaje. Los servicios expresos
     que se saltan estaciones no crean atajos: su paso se reparte entre los tramos físicos que recorren
     (por patrones con paradas intermedias o, si no los hay, por una cadena de tramos <= 1,35 veces más larga).
-  - Troncal = primer dígito del código de estación (zona troncal de TransMilenio).
+  - La lista de servicios de cada tramo se verifica con el trazado de shapes.txt: un expreso solo cuenta en
+    un tramo si su recorrido pasa a menos de 60 m de sus dos estaciones.
+  - Troncal = primer dígito del código de estación (dos primeros en los códigos 10xxx, 12xxx y 14xxx:
+    Carrera 10, Calle 13 y Eje Ambiental). Una extensión (código 900xx) cuyas vecinas son todas de otra troncal pasa a esa.
   - Transbordo = estaciones de troncales distintas a menos de 200 m sin conexión directa (AV. Jiménez:
     164 m entre la estación de la Calle 13 y la de la Caracas).
   - Zonas = UTAM de la encuesta (en Bogotá, UTAM N = UPZ N; incluye las UPR).
@@ -30,10 +33,19 @@ import pandas as pd
 
 RAIZ = Path(__file__).resolve().parents[1]
 TRONCALES = {
-    "1": "Calle 13, Eje Ambiental y Carrera 10", "2": "Autopista Norte", "3": "Suba", "4": "Calle 80",
-    "5": "Américas", "6": "Calle 26", "7": "NQS", "8": "Tunal", "9": "Caracas",
+    "T2": "Autopista Norte", "T3": "Suba", "T4": "Calle 80", "T5": "Américas", "T6": "Calle 26", "T7": "NQS",
+    "T8": "Tunal", "T9": "Caracas", "T10": "Carrera 10", "T12": "Calle 13", "T14": "Eje Ambiental",
 }
-MAX_TRANSBORDO_M, MAX_PUENTE_M, ALFA = 200, 800, 1.35
+
+
+def troncal_de_codigo(codigo: str) -> str:
+    """Códigos de 4 dígitos: el primero es la troncal (2101 -> T2). Códigos de 5 dígitos que empiezan
+    por 1: los dos primeros (10004 Carrera 10 -> T10, 12003 Calle 13 -> T12, 14004 Eje Ambiental -> T14).
+    Los 9000x son extensiones; su troncal se corrige luego con la de sus vecinas."""
+    if len(codigo) == 5 and codigo.startswith("1"):
+        return "T" + codigo[:2]
+    return "T" + codigo[0]
+MAX_TRANSBORDO_M, MAX_PUENTE_M, ALFA, CERCA_M = 200, 800, 1.35, 60
 
 
 def abrir(gtfs: Path, nombre: str, **kw):
@@ -116,7 +128,8 @@ def main(a):
             x, y = tuple(sorted(par))
             if x in pos and y in pos and abs(pos[x] - pos[y]) > 1:
                 lejanos.add(par)
-    fisicos = {par: s for par, s in pares.items() if par not in lejanos}
+    paradas_consecutivas = {par: set(s) for par, s in pares.items()}   # copia intacta: quién para en x y luego en y
+    fisicos = {par: set(s) for par, s in pares.items() if par not in lejanos}
     vecinos = defaultdict(set)
     for par in fisicos:
         x, y = tuple(sorted(par))
@@ -147,7 +160,7 @@ def main(a):
             vecinos[x].add(y); vecinos[y].add(x)
             continue
         for u, v in zip(c, c[1:]):                      # el expreso pasa por estos tramos sin parar
-            fisicos[frozenset((u, v))] |= pares[par]
+            fisicos[frozenset((u, v))] |= set(pares[par])
     # 5b. Expresos que no tienen un patrón paralelo con paradas intermedias: si existe otra cadena de
     #     tramos entre sus extremos de longitud <= ALFA veces la distancia directa, el tramo es un atajo.
     import networkx as nx
@@ -173,17 +186,64 @@ def main(a):
             G.add_edge(x, y, w=d)
     print(f"Pares consecutivos: {len(pares)} · atajos repartidos: {len(lejanos) - atajos_sin_camino + podados} · tramos físicos: {len(fisicos)}")
 
+    # 5c. Servicios por tramo según el recorrido real (shapes.txt). Un expreso que no para en un
+    #     tramo se asigna a él solo si su trazado pasa a menos de CERCA_M de las dos estaciones (y del
+    #     punto medio, en tramos cortos y rectos). Así no se le atribuye un corredor paralelo.
+    try:
+        shp = abrir(gtfs, "shapes.txt")
+    except (KeyError, FileNotFoundError):
+        shp = None
+    if shp is not None and "shape_id" in viajes:
+        from shapely.geometry import LineString, MultiLineString, Point
+        shp = shp[shp["shape_id"].isin(viajes["shape_id"].dropna().unique())].copy()
+        shp["shape_pt_sequence"] = shp["shape_pt_sequence"].astype(int)
+        shp = shp.sort_values(["shape_id", "shape_pt_sequence"])
+        lineas = gpd.GeoSeries({k: LineString(zip(g["shape_pt_lon"].astype(float), g["shape_pt_lat"].astype(float)))
+                                for k, g in shp.groupby("shape_id") if len(g) > 1}, crs=4326).to_crs(3116)
+        traza = {}
+        for s, ids_shape in viajes.groupby("route_short_name")["shape_id"]:
+            partes = [lineas[i] for i in ids_shape.dropna().unique() if i in lineas.index]
+            if partes:
+                traza[s] = MultiLineString([g for p in partes for g in (p.geoms if hasattr(p, "geoms") else [p])])
+        cerca = {s: {e for e in gx.index if g.distance(gx[e]) <= CERCA_M} for s, g in traza.items()}
+        quitados = 0
+        for par in list(fisicos):
+            x, y = tuple(sorted(par))
+            base = paradas_consecutivas.get(par, set())            # servicios que paran en x y luego en y
+            largo = gx[x].distance(gx[y])
+            medio = Point((gx[x].x + gx[y].x) / 2, (gx[x].y + gx[y].y) / 2)
+            pasan = {s for s in fisicos[par] if s in traza and x in cerca[s] and y in cerca[s]
+                     and (largo > 1500 or traza[s].distance(medio) <= CERCA_M)}
+            nuevo = base | pasan
+            quitados += len(fisicos[par] - nuevo)
+            fisicos[par] = nuevo
+        print(f"Servicios por tramo verificados con shapes.txt: {quitados} asignaciones de expresos descartadas por no coincidir con el trazado")
+
     # 6. Estaciones usadas, troncal por código, coordenadas
     usadas = set().union(*fisicos)
     est = est[est["stop_id"].isin(usadas)].copy()
     est["estacion_id"] = est["stop_code"].str.strip()
     est["nombre"] = limpiar(est["stop_name"])
-    est["troncal_id"] = "T" + est["estacion_id"].str[0]
+    est["troncal_id"] = est["estacion_id"].map(troncal_de_codigo)
     est["lon"], est["lat"] = est["stop_lon"].astype(float), est["stop_lat"].astype(float)
     g = gpd.GeoDataFrame(est, geometry=gpd.points_from_xy(est["lon"], est["lat"]), crs=4326).to_crs(3116)
     cod = g.set_index("stop_id")["estacion_id"].to_dict()
     xy = g.set_index("estacion_id").geometry
     tron = g.set_index("estacion_id")["troncal_id"].to_dict()
+
+    # Extensiones (códigos 900xx): si ninguna vecina es de su troncal y todas son de otra misma troncal, se
+    # pasa a esa (Av. Suba Calle 116 y Suba Calle 100 tienen código 9000x pero están en la troncal Suba).
+    vec_cod = {cod[s]: {cod[n] for n in vecinos[s] if n in cod} for s in g["stop_id"]}
+    for e_id, vs in vec_cod.items():
+        if not e_id.startswith("900"):      # solo las extensiones; las demás conservan la troncal de su código
+            continue
+        tv = {tron[v] for v in vs}
+        if vs and tron[e_id] not in tv and len(tv) == 1:
+            nueva = tv.pop()
+            print(f"Estación {e_id}: troncal {tron[e_id]} -> {nueva} (todas sus vecinas son de {nueva})")
+            tron[e_id] = nueva
+    est["troncal_id"] = est["estacion_id"].map(tron)
+    g["troncal_id"] = g["estacion_id"].map(tron)
 
     # 7. Orden de las estaciones dentro de cada troncal (recorrido desde un extremo)
     filas_et = []
@@ -247,7 +307,8 @@ def main(a):
     sp = [(r.route_short_name, r.route_id, i, cod[s]) for _, r in pat.iterrows() for i, s in enumerate(r.patron, 1) if s in cod]
 
     # 11. Escribir
-    pd.DataFrame([(t, TRONCALES.get(t[1], t)) for t in sorted(set(tron.values()))], columns=["troncal_id", "nombre"]).to_csv(salida / "troncales.csv", index=False)
+    pd.DataFrame([(t, TRONCALES.get(t, t)) for t in sorted(set(tron.values()), key=lambda t: int(t[1:]))],
+                 columns=["troncal_id", "nombre"]).to_csv(salida / "troncales.csv", index=False)
     est[["estacion_id", "nombre", "lon", "lat"]].sort_values("estacion_id").to_csv(salida / "estaciones.csv", index=False)
     pd.DataFrame(filas_et, columns=["estacion_id", "troncal_id", "orden"]).to_csv(salida / "estacion_troncal.csv", index=False)
     pd.DataFrame(con, columns=["origen_id", "destino_id", "troncal_id", "distancia_m", "tipo", "servicios"]).to_csv(salida / "conexiones.csv", index=False)

@@ -1,26 +1,17 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
-import inspect
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from analisis.comun import LIMPIO, TABLAS, fmt, suprimir
-from estimacion.estimador import EstimadorJerarquico
+from estimacion.estimador import MINIMO, EstimadorJerarquico
 from estimacion.regresion import RegresionDuracion, predecir_linea_base
 
 
-def _ocultar_celdas_pequenas(df: pd.DataFrame, col_n: str = "viajes", minimo: int = 10) -> pd.DataFrame:
-    """Aplica suprimir() de analisis/comun.py respetando su firma."""
-    params = inspect.signature(suprimir).parameters
-    if len(params) == 1:
-        return suprimir(df)
-    if "col_n" in params:
-        return suprimir(df, col_n=col_n)
-    if "col" in params:
-        return suprimir(df, col=col_n)
-    return suprimir(df, col_n)
+def _ocultar_celdas_pequenas(df: pd.DataFrame, col_n: str = "viajes") -> pd.DataFrame:
+    """Oculta celdas de menos de 10 viajes con suprimir() de analisis/comun.py."""
+    return suprimir(df, col_n=col_n)
 
 
 def calcular_metricas(df: pd.DataFrame, grupo: str | list[str]) -> pd.DataFrame:
@@ -39,7 +30,7 @@ def calcular_metricas(df: pd.DataFrame, grupo: str | list[str]) -> pd.DataFrame:
 
 def ejecutar_validacion(
     ruta_viajes: Path | None = None,
-    minimo: int = 30,
+    minimo: int = MINIMO,
     guardar_tablas: bool = True,
 ) -> dict[str, pd.DataFrame]:
     """Corre validación cruzada de 5 pliegues y genera tablas agregadas."""
@@ -116,6 +107,7 @@ def ejecutar_validacion(
         TABLAS.mkdir(parents=True, exist_ok=True)
         resultados_val.to_csv(TABLAS / "resultados_validacion.csv", index=False)
         error_upz.to_csv(TABLAS / "error_por_upz.csv", index=False)
+        res_nivel.to_csv(TABLAS / "validacion_jerarquico_por_nivel.csv", index=False)
 
     pct_1_3 = float(jer["en_niveles_1_3"].mean() * 100)
     print(f"Viajes evaluados: {fmt(len(v))} | Mínimo jerárquico: {minimo}")
