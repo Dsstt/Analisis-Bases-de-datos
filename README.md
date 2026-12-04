@@ -18,8 +18,8 @@ En docs/entorno.md se encuentra mas información
 
 ## Estructura
 
-| Carpeta | Contenido | 
-| --- | --- | --- |
+| Carpeta | Contenido  
+| --- | --- 
 | `data/` | Datos crudos y limpios. **Nunca se sube** (está en `.gitignore` y lo bloquea el pre-commit). 
 | `sql/` | Esquema, carga, limpieza y vistas en PostgreSQL. 
 | `grafo/` | Esquema, carga y análisis de la red troncal en Neo4j. 
