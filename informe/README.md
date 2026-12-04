@@ -181,6 +181,64 @@ Además de limpiar, el script agrega columnas que necesita el estimador:
 
 ## Integración: Indicador de déficit de accesibilidad por UPZ
 
+
+Para evaluar la brecha existente en la prestación del servicio de transporte público en la ciudad, se planteó un **índice de déficit** cuyo objetivo es medir la capacidad que tiene la red de transporte con respecto a la demanda existente por cada Unidad de Planeamiento Zonal (UPZ).
+
+Se toman como principales indicadores aquellos que permiten describir la dinámica de la red de transporte casi en su totalidad:
+* La cobertura existente de estaciones y rutas de transporte.
+* El volumen de usuarios recibidos a diario por cada una de estas.
+* La presión demográfica propia de cada unidad de planeamiento.
+
+Inicialmente se contaba con información valiosa pero con diferentes escalas territoriales: los registros de tiempo y viajes se encontraban organizados por **Unidad de Planeamiento Local (UPL)**, mientras que la información poblacional y la ubicación detallada de estaciones estaban organizadas por **Unidades de Planeamiento Zonal (UPZ)**. Por lo tanto, para comparar la información adecuadamente, fue necesaria la creación de una **tabla puente** que permitiera unificar ambas bases de datos.
+
+---
+
+### Indicadores del modelo
+
+#### Demanda
+Se estima el volumen promedio de usuarios por cada UPZ y se realiza una proyección de este valor a partir de las proyecciones demográficas planteadas para el año 2023.
+
+#### Cobertura
+Se compara la densidad poblacional de cada UPZ con respecto al número de estaciones a una distancia caminable de **800 m** para evaluar qué tan accesibles son estas estaciones para la comunidad de estudio.
+
+#### Tiempo
+Se toma únicamente el tiempo promedio en horas de la mañana (incluyendo tanto tiempo de espera como tiempo total de viaje) con el objetivo de evitar que los valores se vean inflados por los trayectos de retorno en los viajes redondos. 
+
+A este valor se le otorga la mitad del peso asignado a la demanda y cobertura, dado que la duración del trayecto está fuertemente relacionada con la localización de los centros de empleo y qué tan alejados se encuentran de las zonas de vivienda ubicadas en la periferia de la ciudad. Asignarle un peso equivalente a las tres variables podría resultar en un sesgo geográfico que afectaría negativamente el estudio de los datos.
+
+---
+
+### Función de medición
+
+Dado que cada una de estas variables difiere de las otras por sus respectivas unidades de medida y dimensiones, fue necesaria una estandarización y normalización de los indicadores para su correcta integración, resultando en la siguiente función:
+
+$$\text{Índice de déficit} = 0.4 \cdot \text{Demanda} + 0.4 \cdot (1 - \text{Cobertura}) + 0.2 \cdot \text{Tiempo}$$
+
+---
+
+### Resultados
+
+Al procesar las **112 UPZ** propias del área urbana de la ciudad de Bogotá, se recopilan aquellas con mayor índice de déficit ordenadas de forma decreciente.
+
+| upz_codigo | nombre | poblacion_2023 | upl_oficial | estaciones_800m | estaciones_por_10k_hab | viajes_tm_pico_upl | duracion_tm_mediana_min | espera_tm_mediana_min | demanda | cobertura | tiempo | indice_deficit | nivel_deficit |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| 71 | TIBABUYES | 305907 | 10 | 0.0 | 0.00 | 26.0 | 93.7 | 14.2 | 1.0000 | 1.0000 | 0.7120 | 0.9424 | Alto |
+| 84 | BOSA OCCIDENTAL | 199365 | 16 | 1.0 | 0.05 | 54.0 | 108.6 | 20.0 | 0.6517 | 0.9667 | 0.9753 | 0.8424 | Alto |
+| 85 | BOSA CENTRAL | 237111 | 17 | 3.0 | 0.13 | 100.0 | 90.0 | 10.0 | 0.7751 | 0.9000 | 0.6466 | 0.7994 | Alto |
+| 67 | LUCERO | 163588 | 4 | 1.0 | 0.06 | 130.0 | 100.1 | 15.0 | 0.5347 | 0.9667 | 0.8251 | 0.7656 | Alto |
+| 28 | EL RINCON | 295322 | 28 | 4.0 | 0.14 | 16.0 | 55.2 | 5.0 | 0.9654 | 0.8667 | 0.0318 | 0.7392 | Alto |
+| 75 | FONTIBON | 139257 | 12 | 0.0 | 0.00 | 59.0 | 92.0 | 15.0 | 0.4552 | 1.0000 | 0.6820 | 0.7185 | Alto |
+| 86 | EL PORVENIR | 143758 | 15 | 0.0 | 0.00 | 110.0 | 90.2 | 18.0 | 0.4699 | 1.0000 | 0.6502 | 0.7180 | Alto |
+| 58 | COMUNEROS | 101345 | 5 | 0.0 | 0.00 | 197.0 | 95.5 | 20.0 | 0.3312 | 1.0000 | 0.7438 | 0.6813 | Alto |
+| 69 | ISMAEL PERDOMO | 166602 | 3 | 5.0 | 0.30 | 233.0 | 90.0 | 13.0 | 0.5446 | 0.8333 | 0.6466 | 0.6805 | Alto |
+| 87 | TINTAL SUR | 113534 | 15 | 0.0 | 0.00 | 110.0 | 90.2 | 18.0 | 0.3711 | 1.0000 | 0.6502 | 0.6785 | Alto |
+```[cite: 1]
+
+#### Principales razones de un alto déficit de cobertura
+* **Alta densidad poblacional:** Zonas con un número razonable de estaciones troncales pero con una gran densidad poblacional, lo que ocasiona una desproporción entre la demanda y la capacidad establecida.
+* **Ausencia de infraestructura troncal:** Inexistencia de estaciones troncales en un radio caminable, lo cual obliga a la totalidad de los usuarios a utilizar rutas alimentadoras y/o realizar caminatas prolongadas, independientemente de la hora a la que soliciten el servicio.
+* **Saturación en nodos de atracción:** Estaciones bien abastecidas pero ubicadas en zonas laborales o muy concurridas, lo cual genera un flujo masivo de viajes diarios que sobrepasa la capacidad de la infraestructura.
+
 ## Conclusiones y recomendaciones
 
 ---
