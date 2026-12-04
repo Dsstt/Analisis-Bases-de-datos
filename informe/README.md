@@ -241,7 +241,7 @@ Al procesar las **112 UPZ** propias del área urbana de la ciudad de Bogotá, se
 #### Principales razones de un alto déficit de cobertura
 * **Alta densidad poblacional:** Zonas con un número razonable de estaciones troncales pero con una gran densidad poblacional, lo que ocasiona una desproporción entre la demanda y la capacidad establecida.
 * **Ausencia de infraestructura troncal:** Inexistencia de estaciones troncales en un radio caminable, lo cual obliga a la totalidad de los usuarios a utilizar rutas alimentadoras y/o realizar caminatas prolongadas, independientemente de la hora a la que soliciten el servicio.
-* **Saturación en nodos de atracción:** Estaciones bien abastecidas pero ubicadas en zonas laborales o muy concurridas, lo cual genera un flujo masivo de viajes diarios que sobrepasa la capacidad de la infraestructura.
+* **Saturación de estaciones:** Estaciones bien abastecidas pero ubicadas en zonas laborales o muy concurridas, lo cual genera un flujo masivo de viajes diarios que sobrepasa la capacidad de la infraestructura.
 
 ## Conclusiones y recomendaciones
 
