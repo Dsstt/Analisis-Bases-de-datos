@@ -196,13 +196,17 @@ Inicialmente se contaba con información valiosa pero con diferentes escalas ter
 ### Indicadores del modelo
 
 #### Demanda
-Se estima el volumen promedio de usuarios por cada UPZ y se realiza una proyección de este valor a partir de las proyecciones demográficas planteadas para el año 2023.
+Se utiliza la población registrada por UPZ del año 2023 para su estimación. 
 
 #### Cobertura
-Se compara la densidad poblacional de cada UPZ con respecto al número de estaciones a una distancia caminable de **800 m** para evaluar qué tan accesibles son estas estaciones para la comunidad de estudio.
+Se calcula el numero de estaciones a una distancia caminable de **800 m**. 
+
+Se compara la densidad poblacional de cada UPZ con respecto al número de estaciones para evaluar qué tan accesibles son estas estaciones para la comunidad de estudio.
+
+Este ultimo nos sirve como indicador de cobertura, no obstante, no es utilizado en el calculo del índice. 
 
 #### Tiempo
-Se toma únicamente el tiempo promedio en horas de la mañana (incluyendo tanto tiempo de espera como tiempo total de viaje) con el objetivo de evitar que los valores se vean inflados por los trayectos de retorno en los viajes redondos. 
+Se toma únicamente el promedio del tiempo total de viaje en horas de la mañana con el objetivo de evitar que los valores se vean inflados por los trayectos de retorno en los viajes redondos. 
 
 A este valor se le otorga la mitad del peso asignado a la demanda y cobertura, dado que la duración del trayecto está fuertemente relacionada con la localización de los centros de empleo y qué tan alejados se encuentran de las zonas de vivienda ubicadas en la periferia de la ciudad. Asignarle un peso equivalente a las tres variables podría resultar en un sesgo geográfico que afectaría negativamente el estudio de los datos.
 
@@ -212,7 +216,7 @@ A este valor se le otorga la mitad del peso asignado a la demanda y cobertura, d
 
 Dado que cada una de estas variables difiere de las otras por sus respectivas unidades de medida y dimensiones, fue necesaria una estandarización y normalización de los indicadores para su correcta integración, resultando en la siguiente función:
 
-$$\text{Índice de déficit} = 0.4 \cdot \text{Demanda} + 0.4 \cdot (1 - \text{Cobertura}) + 0.2 \cdot \text{Tiempo}$$
+$$\text{Índice de déficit} = 0.4 \cdot \text{Demanda} + 0.4 \cdot \text{falta_cobertura} + 0.2 \cdot \text{Tiempo}$$
 
 ---
 
@@ -220,7 +224,7 @@ $$\text{Índice de déficit} = 0.4 \cdot \text{Demanda} + 0.4 \cdot (1 - \text{C
 
 Al procesar las **112 UPZ** propias del área urbana de la ciudad de Bogotá, se recopilan aquellas con mayor índice de déficit ordenadas de forma decreciente.
 
-| upz_codigo | nombre | poblacion_2023 | upl_oficial | estaciones_800m | estaciones_por_10k_hab | viajes_tm_pico_upl | duracion_tm_mediana_min | espera_tm_mediana_min | demanda | cobertura | tiempo | indice_deficit | nivel_deficit |
+| upz_codigo | nombre | poblacion_2023 | upl_oficial | estaciones_800m | estaciones_por_10k_hab | viajes_tm_pico_upl | duracion_tm_mediana_min | espera_tm_mediana_min | demanda |falta_cobertura | tiempo | indice_deficit | nivel_deficit |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | 71 | TIBABUYES | 305907 | 10 | 0.0 | 0.00 | 26.0 | 93.7 | 14.2 | 1.0000 | 1.0000 | 0.7120 | 0.9424 | Alto |
 | 84 | BOSA OCCIDENTAL | 199365 | 16 | 1.0 | 0.05 | 54.0 | 108.6 | 20.0 | 0.6517 | 0.9667 | 0.9753 | 0.8424 | Alto |
