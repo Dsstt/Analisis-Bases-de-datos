@@ -245,6 +245,80 @@ Se contó a cuántas UPZ se llega desde cada zona usando la secuencia real de pa
 
 ## Estimación estadística de tiempos de viaje
 
+Se desarrolló una función estimadora que utiliza los datos que un usuario tendría antes de comenzar su viaje (origen, destino, medio de transporte y horario) para predecir la duración en minutos de un desplazamiento similar, empleando los datos de la Encuesta de Movilidad 2023.
+
+El estimador funciona como un modelo estadístico jerárquico que consulta directamente los **72.339 viajes válidos** dentro de Bogotá. Dado que los tiempos declarados en la encuesta presentan asimetría positiva y un fuerte redondeo en múltiplos de 5 minutos, no es posible asumir una distribución normal. Por ello, el algoritmo agrupa viajes históricos similares y, debido a que la duración en Bogotá varía por congestión o transbordos, entrega tres métricas por consulta: la mediana **$P(50)$** como tiempo esperado y el rango interdecil (**$P(10)$ a $P(90)$**), que delimita el intervalo donde cae el 80 % de los viajes reales.
+
+### Variables de entrada y derivadas
+
+El usuario entrega cuatro datos principales:
+
+* **Origen y destino (`utam_ori`, `utam_des`):** Códigos de las zonas donde inicia y termina el viaje. En el área urbana corresponden 1 a 1 con las 111 UPZ de Bogotá, e incluyen además las 5 Unidades de Planeamiento Rural (`UPR1` a `UPR5`).
+* **Modo (`modo_grupo`):** Medio de transporte principal elegido (`tm_troncal`, `bus_zonal_sitp`, `otro_tp`, `automovil`, `taxi_plataformas`, `moto`, `bicicleta`, `caminata`).
+* **Franja:** Bloque horario en el que comienza el recorrido (`pico_manana`, `valle`, `pico_tarde` o `noche`).
+
+Con base en estos datos, el estimador también calcula otras variables para realizar la predicción: utiliza las Unidades de Planeamiento Local (`upl_ori` y `upl_des`), que son territorios más generales que las UTAM, y el rango de distancia en kilómetros entre el origen y el destino (`0-1`, `1-2`, `2-4`, `4-7`, `7-12`, `12-20` o `20+` km).
+
+### Jerarquía de agregación
+
+Teniendo en cuenta que Bogotá posee más de 115 zonas y 9 modos de transporte, múltiples combinaciones específicas registran un volumen bajo de datos en la encuesta. Para garantizar que la estimación sea representativa y prevenir distorsiones por observaciones atípicas, la función establece una cantidad de muestras mínima de **$n \geq 10$** desplazamientos por agrupación. Cuando el emparejamiento exacto no alcanza esta cantidad de registros, el procedimiento desciende jerárquicamente a través de 5 niveles hasta obtener suficientes datos para una estimación útil:
+
+1. **Nivel 1 (detalle zonal exacto):** `utam_ori`, `utam_des`, `modo_grupo`, `franja`.
+2. **Nivel 2 (agrupación por sector):** `upl_ori`, `upl_des`, `modo_grupo`, `franja`.
+3. **Nivel 3 (origen y distancia):** `upl_ori`, `modo_grupo`, `franja`, `rango_dist`.
+4. **Nivel 4 (promedio distrital por horario):** `modo_grupo`, `franja`, `rango_dist`.
+5. **Nivel 5 (promedio distrital general):** `modo_grupo`, `rango_dist`.
+
+### Ejecución y ejemplos de uso
+
+En la práctica, el estimador se consulta directamente desde la terminal sobre la base limpia (`data/limpio/viajes_bogota.csv`) mediante el módulo `estimacion.consulta`, que normaliza los códigos de zona y devuelve la estimación junto con el nivel utilizado.
+
+#### 1. Consulta individual
+Para estimar un viaje en automóvil desde el Portal El Dorado (`UTAM117`) hasta Ciudad Universitaria (`UTAM107`) en hora pico de la mañana:
+
+**Comando:**
+```bash
+python -m estimacion.consulta UTAM117 UTAM107 automovil pico_manana
+```
+
+**Salida:**
+```yaml
+Consulta: UTAM117 -> UTAM107 | Modo: automovil | Franja: pico_manana
+Mediana estimada (P50): 72,0 min
+Intervalo (P10 - P90):  30,0 - 118,0 min
+Viajes en la celda (n): 23 (mínimo exigido: 10)
+Nivel utilizado:        Nivel 3 (UPL origen, modo, franja, rango de distancia)
+```
+
+El sistema produce una estimación de **72 minutos**, con un intervalo de **30 a 118 minutos**, basándose en **23 viajes** encontrados en el **nivel 3**. Una limitación de este enfoque es que, aunque la base de datos es amplia, los viajes a estimar son muy específicos y hay pocos registros para cada combinación exacta; esto provoca que la mayoría de las estimaciones caigan en el nivel 3 o superior, restando precisión local.
+
+#### 2. Comparación entre modos de transporte
+El comando permite evaluar automáticamente todos los modos disponibles para un mismo origen, destino y franja usando el comodín `todos` (o la bandera `--comparar-modos`). El sistema ordena las opciones de menor a mayor mediana y recomienda el medio más rápido:
+
+**Comando:**
+```bash
+python -m estimacion.consulta UTAM35 UTAM98 todos pico_manana
+```
+
+**Salida:**
+```yaml
+Consulta: UTAM35 -> UTAM98 | Modo: todos | Franja: pico_manana
+
+Comparación entre modos disponibles (ordenados por mediana P50):
+Modo                 P50 (min)   P10 - P90 (min)   Viajes   Nivel
+-----------------------------------------------------------------
+moto                      50,0       30,0 - 90,0      462       4
+bicicleta                 50,0       27,0 - 90,0      226       4
+taxi_plataformas          56,0       30,0 - 90,0      191       4
+automovil                 57,0       37,0 - 91,4       15       3
+otros                     60,0      30,0 - 100,0      131       4
+otro_tp                   69,0      30,0 - 141,0       24       4
+bus_zonal_sitp            72,0      55,0 - 145,0       41       3
+tm_troncal                77,5       55,5 - 94,5       18       2
+caminata                  82,0      20,0 - 179,2       39       4
+```
+
+En este caso —un viaje desde Ciudad Jardín (`UTAM35`) hasta Los Alcázares (`UTAM95`)— el modo recomendado es **moto**, con una mediana de **50 minutos** basada en **462 viajes** a **nivel 4**. Se observa nuevamente que el nivel más específico alcanzado en la consulta es el nivel 2, mientras que la estimación para la mayoría de los medios de transporte se apoya en el nivel 4.
 ## Integración: Indicador de déficit de accesibilidad por UPZ
 
 Para evaluar la brecha en la prestación del servicio de transporte público, se planteó un **índice de déficit** que mide qué tan mal servida está cada Unidad de Planeamiento Zonal (UPZ) por la red troncal de TransMilenio de 2023. Combina tres indicadores:
