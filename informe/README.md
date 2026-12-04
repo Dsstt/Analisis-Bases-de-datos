@@ -27,9 +27,6 @@ Diseñar e implementar una base de datos relacional y gráfica integrada de movi
 * Estimar el tiempo esperado de viaje y proporcionar un intervalo o rango de duración basado en viajes observados con características similares.
 * El resultado busca aportar una herramienta analítica que evidencie las zonas de la ciudad con mayor déficit de servicio.
 
-
-## Datos, zonificación y procesamiento SQL
-
 ## Datos, zonificación y procesamiento SQL
 
 Esta sección explica de dónde salen los datos del proyecto, cómo se ordenaron en una base de datos relacional en PostgreSQL y cómo se limpiaron antes de usarlos para estimar tiempos de viaje. En resumen: la Encuesta de Movilidad 2023 trae **100.174 viajes** en un solo archivo grande y desordenado. Se guardó una copia fiel sin tocar, se separó en tablas ordenadas: hogares, personas, viajes y catálogos, y se aplicaron reglas de calidad. De ahí quedaron **72.339 viajes dentro de Bogotá** listos para el estimador.
