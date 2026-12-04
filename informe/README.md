@@ -30,6 +30,154 @@ Diseñar e implementar una base de datos relacional y gráfica integrada de movi
 
 ## Datos, zonificación y procesamiento SQL
 
+## Datos, zonificación y procesamiento SQL
+
+Esta sección explica de dónde salen los datos del proyecto, cómo se ordenaron en una base de datos relacional en PostgreSQL y cómo se limpiaron antes de usarlos para estimar tiempos de viaje. En resumen: la Encuesta de Movilidad 2023 trae **100.174 viajes** en un solo archivo grande y desordenado. Se guardó una copia fiel sin tocar, se separó en tablas ordenadas: hogares, personas, viajes y catálogos, y se aplicaron reglas de calidad. De ahí quedaron **72.339 viajes dentro de Bogotá** listos para el estimador.
+
+### 1. Fuente de datos: la Encuesta de Movilidad 2023
+
+La fuente principal es el módulo de viajes de la **Encuesta de Movilidad 2023 (EODH).** A cada persona se le pregunta qué viajes hizo el día hábil anterior. Los archivos originales se guardan en `data/crudo_eodh/` sin modificar.
+
+Las otras fuentes: GTFS de TransMilenio, capa oficial de UPZ y proyecciones de población, las trabajan los frentes de grafo e integración.
+
+### 2. Exploración inicial
+
+Antes de limpiar se hizo un inventario del archivo. Revisa filas, nulos, duplicados y si las llaves identifican bien a cada viaje, persona y hogar. Lo que se encontró:
+
+| Revisión | Resultado | Qué significa |
+| --- | --- | --- |
+| `cod_vj` único por viaje | Sí | Cada viaje se identifica sin ambigüedad |
+| Cada viaje pertenece a una sola persona y cada persona a un solo hogar | Sí | Se puede separar la tabla en hogares, personas y viajes sin perder información |
+| Los datos del hogar y de la persona son iguales en todas sus filas | Sí | Se pueden guardar una sola vez |
+| Duraciones que son múltiplo de 5 minutos | 76,3 % | Se esperaría cerca del 20 %: la gente redondea sus respuestas. Como las personas responden "me demoré 45 minutos" y no "43", los datos de duración tienen un ruido de redondeo que ningún modelo puede eliminar. |
+
+### 3. Zonificación: ZAT, UTAM, UPL y UPZ
+
+Bogotá se puede dividir de varias formas, y la encuesta usa unas distintas a las que pide el proyecto:
+
+El proyecto necesita la UPZ, pero la encuesta no la incluye. Al revisar los datos se encontró que **en Bogotá el código de la UTAM es el número de la UPZ**: por ejemplo, la UTAM 35 es Ciudad Jardín, igual que la UPZ 35. Por eso se decidió **usar la UTAM como UPZ.** La tabla `tablas/equivalencia_zat_utam_upl.csv` guarda la equivalencia.
+
+### 4. Modelo relacional
+
+#### Por qué una base de datos relacional
+
+La tabla original mezcla hogar, persona y viaje en cada fila, lo que repite información y facilita errores. En una base relacional cada dato se guarda **una sola vez** en su propia tabla y se enlaza con las demás mediante llaves. Así, si una persona hizo tres viajes, sus datos personales se guardan una vez y los tres viajes apuntan a ella.
+
+#### Dos esquemas: `crudo` y `limpio`
+
+| Esquema | Contenido | Para qué sirve |
+| --- | --- | --- |
+| `crudo` | Copia exacta del archivo de la encuesta, con todas las columnas como texto y sin reglas | Conservar el original: si una regla de limpieza cambia, se puede volver a empezar sin recargar nada |
+| `limpio` | Datos separados en tablas, con tipos de dato correctos y restricciones | Es lo que consultan el estimador y los demás análisis |
+
+#### Diagrama de las tablas (esquema `limpio`)
+
+```mermaid
+erDiagram
+    ZONA ||--o{ HOGARES : "ubica"
+    ZONA ||--o{ VIAJES : "origen y destino"
+    HOGARES ||--|{ PERSONAS : "reside"
+    PERSONAS ||--|{ VIAJES : "realiza"
+    MODO_GRUPO ||--|{ MODO : "agrupa"
+    MODO ||--o{ VIAJES : "se usa en"
+    FRANJA ||--o{ VIAJES : "clasifica"
+
+    ZONA { text zat PK
+           text utam
+           text upl
+           text localidad }
+    HOGARES { int cod_hg PK
+              text zat_hg FK
+              text estrato }
+    PERSONAS { int cod_pers PK
+               int cod_hg FK
+               smallint edad
+               text sexo }
+    VIAJES { int cod_vj PK
+             int cod_pers FK
+             text zat_ori FK
+             text zat_des FK
+             smallint modo_id FK
+             smallint franja_id FK
+             numeric duracion_min
+             numeric fexp_vj
+             text excluido_motivo }
+    MODO { smallint modo_id PK
+           text nombre_detalle
+           smallint modo_grupo_id FK }
+    MODO_GRUPO { smallint modo_grupo_id PK
+                 text nombre
+                 boolean es_transporte_publico }
+    FRANJA { smallint franja_id PK
+             text nombre
+             smallint hora_desde
+             smallint hora_hasta }
+```
+
+#### Qué guarda cada tabla
+
+| Tabla | Filas | Contenido |
+| --- | --- | --- |
+| `crudo.viajes` | 100.174 | Copia fiel de la encuesta |
+| `crudo.zat_geom` | una por ZAT | Geometría de las ZAT, tomada del shapefile |
+| `crudo.control_carga` | una por carga | Archivo, fecha, filas esperadas y cargadas, y una suma de verificación |
+| `limpio.zona` | 1.162 | Cada ZAT con su UTAM, UPL, localidad, municipio y geometría |
+| `limpio.hogares` | 21.508 | Hogar, su ZAT y su estrato |
+| `limpio.personas` | 48.539 | Persona, su hogar, edad, sexo, nivel educativo y ocupación |
+| `limpio.viajes` | 100.174 | Viajes con zonas, hora, franja, duración, tiempos parciales, modo y factor de expansión |
+| `limpio.modo` | 33 | Los 33 modos de transporte detallados de la encuesta |
+| `limpio.modo_grupo` | 9 | Los 9 grupos de modo del proyecto |
+| `limpio.franja` | 4 | Las franjas horarias |
+
+#### Catálogos
+
+- **Modos :** la encuesta distingue 33 modos, muchos con muy pocos viajes (por ejemplo, 8 viajes en vehículo de tracción humana o animal). Se agruparon en 9 para que haya datos suficientes en cada grupo: `tm_troncal`, `bus_zonal_sitp`, `otro_tp`, `taxi_plataformas`, `automovil`, `moto`, `bicicleta`, `caminata` y `otros`.
+- **Franjas horarias:** pico de la mañana (05:00 a 08:59), valle (09:00 a 15:59), pico de la tarde (16:00 a 19:59) y noche y madrugada (20:00 a 04:59). La franja se calcula con una función que lee esta tabla, así que la definición vive en un solo lugar.
+
+#### Reglas que protegen los datos
+
+La base rechaza datos que no tengan sentido. En `limpio.viajes`, por ejemplo: la duración debe ser mayor que 0; los tiempos de acceso, espera y egreso no pueden ser negativos; las horas deben estar entre 0 y 24; y cada viaje debe tener una persona, dos zonas, un modo y una franja que existan en sus tablas.
+
+### 5. Procesamiento en PostgreSQL
+
+Todo el proceso está escrito en scripts SQL numerados que se corren en orden con un solo comando `python tareas.py db` dentro de un contenedor de Docker con PostgreSQL y PostGIS.
+
+| Paso | Archivo | Qué hace |
+| --- | --- | --- |
+| 0 | `preparar_zat.py` | Convierte el shapefile de las ZAT en un CSV con la geometría en metros (sistema de coordenadas EPSG:3116, el oficial para Colombia) |
+| 1 | `01_crear_esquema.sql` | Crea los esquemas `crudo` y `limpio`, los catálogos, las tablas y sus restricciones |
+| 2 | `02_cargar_crudo.sql` | Copia el CSV de la encuesta y la geometría a `crudo` sin cambios, y registra la carga. Si no se cargaron exactamente 100.174 filas, cancela todo |
+| 3 | `03_limpieza.sql` | Llena las tablas de `limpio`: zonas, hogares, personas y viajes, con las variables derivadas y el motivo de exclusión |
+| Prueba | `tests/01_conteos.sql` | Comprueba que los conteos coincidan con lo esperado |
+
+### 6. Reglas de calidad y exclusión de viajes
+
+Al limpiar no se borra ningún viaje: los 100.174 quedan en `limpio.viajes`, y los que no sirven para estimar tiempos reciben un motivo de exclusión. Como fuera_de_bogota, duracion_vacia, duracion_menor_1, duracion_mayor_240, sin_zat, sin_hora, velocidad_implausible.
+
+#### Resultado de la limpieza
+
+```
+100.174 viajes en la encuesta
+   └─ 76.170 con origen y destino en Bogotá (76,0 %)
+         └─ 72.339 incluidos en el estimador (95,0 % de los de Bogotá)
+```
+
+### 7. Variables que se calculan en la limpieza
+
+Además de limpiar, el script agrega columnas que necesita el estimador:
+
+| Variable | Qué es | Cómo se calcula |
+| --- | --- | --- |
+| `franja_id` | Franja horaria del viaje | Según la hora de inicio |
+| `distancia_km` | Distancia entre origen y destino | Distancia entre los centros (centroides) de las dos ZAT. En viajes dentro de una misma ZAT se usa 0,905 veces el radio de un círculo de igual área, que es la distancia media entre dos puntos al azar dentro de un círculo |
+| `rango_dist` | Rango de distancia | `0-1`, `1-2`, `2-4`, `4-7`, `7-12`, `12-20` o `20+` km |
+| `intrazonal` | Si el viaje empieza y termina en la misma ZAT | Comparación de origen y destino |
+| `fold` | Grupo (de 0 a 4) para la validación cruzada | Se calcula con el **hogar** (ver abajo) |
+| `en_bogota` | Si origen y destino están en Bogotá | Municipio de origen y destino |
+| `excluido_motivo` | Motivo de exclusión (vacío si el viaje se usa) | Reglas de la sección 6 |
+
+**El pliegue (`fold`) se asigna por hogar.** Para evaluar un modelo se separan los datos en 5 grupos: se entrena con 4 y se prueba con el que queda. Si dos personas de un mismo hogar quedaran en grupos distintos, el modelo vería en el entrenamiento viajes casi idénticos a los de la prueba (mismo origen, destino y hora) y parecería más preciso de lo que es. Por eso todos los miembros de un hogar van al mismo pliegue.
+
 ## Modelado de red y análisis de conectividad en grafo
 
 ## Estimación estadística de tiempos de viaje
