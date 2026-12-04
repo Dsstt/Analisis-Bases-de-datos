@@ -18,20 +18,20 @@ En docs/entorno.md se encuentra mas información
 
 ## Estructura
 
-| Carpeta | Contenido | Responsable |
+| Carpeta | Contenido | 
 | --- | --- | --- |
-| `data/` | Datos crudos y limpios. **Nunca se sube** (está en `.gitignore` y lo bloquea el pre-commit). | Todos |
-| `sql/` | Esquema, carga, limpieza y vistas en PostgreSQL. | Persona 1 |
-| `grafo/` | Esquema, carga y análisis de la red troncal en Neo4j. | Persona 2 |
-| `estimacion/` | Estimador, validación y comando de consulta. | Persona 3 |
-| `integracion/` | Tabla integrada por UPZ e indicador de déficit. | Persona 4 |
-| `analisis/` | Avance inicial con la encuesta: inventario, limpieza, escasez de datos y prototipo del estimador. | Equipo |
-| `tablas/` | Resultados agregados que sí se suben (sin celdas de menos de 10 viajes). | Equipo |
-| `docs/` | Decisiones, fuentes, entorno, calidad de datos y hallazgos | Equipo |
-| `informe/` | Informe final y figuras generadas por scripts. | Persona 4 |
+| `data/` | Datos crudos y limpios. **Nunca se sube** (está en `.gitignore` y lo bloquea el pre-commit). 
+| `sql/` | Esquema, carga, limpieza y vistas en PostgreSQL. 
+| `grafo/` | Esquema, carga y análisis de la red troncal en Neo4j. 
+| `estimacion/` | Estimador, validación y comando de consulta. 
+| `integracion/` | Tabla integrada por UPZ e indicador de déficit. 
+| `analisis/` | Avance inicial con la encuesta: inventario, limpieza, escasez de datos y prototipo del estimador. 
+| `tablas/` | Resultados agregados que sí se suben (sin celdas de menos de 10 viajes). 
+| `docs/` | Decisiones, fuentes, entorno, calidad de datos y hallazgos 
+| `informe/` | Informe final y figuras generadas por scripts. 
 
 ## Importante
 
 1. Los microdatos y el `.env` nunca se suben.
-2. Cada cambio al plan se anota en [`docs/decisiones.md`](docs/decisiones.md).
+2. El informe se encuentra en la carpeta informe/readme.md
 
