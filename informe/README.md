@@ -175,76 +175,161 @@ Además de limpiar, el script agrega columnas que necesita el estimador:
 
 **El pliegue (`fold`) se asigna por hogar.** Para evaluar un modelo se separan los datos en 5 grupos: se entrena con 4 y se prueba con el que queda. Si dos personas de un mismo hogar quedaran en grupos distintos, el modelo vería en el entrenamiento viajes casi idénticos a los de la prueba (mismo origen, destino y hora) y parecería más preciso de lo que es. Por eso todos los miembros de un hogar van al mismo pliegue.
 
+
 ## Modelado de red y análisis de conectividad en grafo
+
+La red troncal de TransMilenio se construyó a partir de su GTFS (General Transit Feed Specification, el formato estándar con que los sistemas de transporte publican rutas, paradas, horarios y trazados) del 30 de agosto de 2023. Se tomó la red troncal en día hábil: 101 rutas y 30.808 viajes. La red se guardó como grafo en Neo4j: **149 estaciones**, **165 tramos**, **1 transbordo a pie** y **11 troncales**, unida a las **116 UPZ** por las estaciones que tienen a 800 m o menos. El hallazgo principal es que las estaciones por donde pasan más caminos no son las más frágiles: lo frágil son los tramos sin alternativa.
+
+### 1. Construcción de la red
+
+El script `grafo/gtfs_a_csv.py` agrupa los vagones en su estación y define un tramo como un par de estaciones consecutivas. Los expresos no crean atajos: su paso se reparte entre los tramos físicos que recorren, y solo se asignan a un tramo si su trazado real pasa a menos de 60 m de las dos estaciones. Así se descartaron 639 asignaciones que ponían un expreso en un corredor paralelo. El único transbordo a pie entre troncales es AV. Jiménez (Calle 13) – AV. Jiménez (Caracas), a 164 m. Las distancias son en línea recta, en metros.
+
+```mermaid
+graph LR
+    U((UPZ)) -- "CERCA_DE<br/>distancia_m" --> E((Estacion))
+    E -- "EN_TRONCAL<br/>orden" --> T((Troncal))
+    E -- "CONECTA<br/>tipo, distancia_m, servicios" --> E2((Estacion vecina))
+```
+
+Las rutas se guardan como propiedad de cada tramo y no como nodos, para que el grafo de estaciones quede limpio y una UPZ nunca sea paso intermedio entre estaciones. La carga (`python tareas.py grafo red`) valida los CSV, los carga con `MERGE` (correrla dos veces no duplica nada) y verifica el resultado, el reporte de carga confirmó que los 18 conteos del grafo coinciden con los CSV.
+
+### 2. Centralidad
+
+Cada tramo se pesa por su distancia en metros. Se calcularon tres métricas por estación:
+
+- **Grado:** cuántas estaciones vecinas tiene. Una estación en medio de un corredor tiene 2, un cruce entre troncales, 3 o más.
+- **Intermediación:** mide cuánto sirve la estación como paso obligado. Para cada par de estaciones de la red se busca el camino más corto entre ellas, y se cuenta en cuántos de esos caminos aparece la estación en medio (sin ser el origen ni el destino). Con 149 estaciones, cada una puede estar en medio de hasta 148 × 147 / 2 = 10.878 pares; la intermediación es la fracción de esos pares cuyo camino más corto la atraviesa. Una intermediación de 29 % significa que casi 3 de cada 10 recorridos más cortos entre estaciones pasan por ahí.
+- **PageRank:** mide la importancia de una estación según la importancia de sus vecinas. Imagine a un viajero que va de estación en estación eligiendo al azar uno de los tramos disponibles y que, de vez en cuando (15 % de las veces), salta a cualquier estación de la red. El PageRank es la proporción del tiempo que ese viajero pasa en cada estación a largo plazo. Las estaciones con muchas vecinas, o vecinas a su vez bien conectadas, acumulan más, por eso destaca los cruces. Es el mismo algoritmo con el que Google ordenaba páginas web por los enlaces que reciben.
+
+La diferencia práctica: la intermediación premia a las estaciones **por donde hay que pasar** para ir de un lado a otro de la red; el PageRank premia a las que están **bien conectadas con su entorno**.
+
+Las estaciones con más intermediación son de la NQS: AV. El Dorado (29,4 % de los pares de estaciones), Guatoque - Veraguas (27,7 %) y NQS - Calle 75 (27,2 %). En grado y PageRank mandan los cruces: AV. Jiménez (Calle 13) y Calle 19, con 5 vecinas cada una, y Héroes. Las métricas se calcularon en Neo4j con su librería Graph Data Science (GDS) y en Python con NetworkX, y coinciden por completo: correlación de Spearman de 1,000 y el mismo top 10.
+
+### 3. Cuellos de botella
+
+Un cuello de botella es una estación cuya pérdida más daña la conexión entre zonas. La distancia $d_{AB}$ entre dos UPZ A y B es el camino más corto, en km: caminar de A a una estación cercana, recorrer la red y caminar de la estación de llegada hasta B. Con ella se mide la **eficiencia** de la red (Latora y Marchiori, 2001):
+
+$$E = \frac{1}{N(N-1)} \sum_{A \neq B} \frac{1}{\max(d_{AB},\ 1\ \text{km})}$$
+
+donde:
+
+- **N = 88** es el número de UPZ que tienen al menos una estación troncal a 800 m o menos (las otras 28 no tienen cómo usar la red);
+- **N(N − 1) = 7.656** es el número de pares ordenados de UPZ distintas (de A a B y de B a A cuentan por separado);
+- un par sin camino aporta 0, porque su distancia es infinita;
+- las distancias menores a 1 km cuentan como 1 km, porque a esa distancia nadie depende de TransMilenio y, sin ese piso, las zonas vecinas dominarían el promedio.
+
+Con la red completa, E₀ = 0,1923. Después se removió cada una de las 149 estaciones (la estación y sus tramos desaparecen, como en una obra o un bloqueo de la vía), se recalculó la eficiencia E' y se midió la pérdida:
+
+$$\text{Pérdida} = 100 \times \left(1 - \frac{E'}{E_0}\right)$$
+
+| Estación removida | Troncal | Pérdida de eficiencia | Pares de UPZ sin camino |
+| --- | --- | --- | --- |
+| Recinto Ferial | Calle 26 | 8,3 % | 1.216 |
+| Salitre - El Greco | Calle 26 | 7,5 % | 1.106 |
+| Calle 127 | Autopista Norte | 7,2 % | 1.386 |
+
+Por ejemplo, al remover Recinto Ferial la Calle 26 queda partida en dos: 1.216 pares pierden su camino, E baja de 0,1923 a 0,1764 y la pérdida es 100 × (1 − 0,1764 / 0,1923) = 8,3 %.
+
+Ninguna de las 15 estaciones con más intermediación está entre las 15 más críticas: si se quita AV. El Dorado, los viajes se desvían por la Caracas y nadie queda incomunicado. La red es casi un árbol: quitar 84 de las 149 estaciones deja zonas sin camino. Si una estación solo se cierra y los buses siguen pasando sin parar, la red casi no cambia y lo que pesa es que una zona se quede sin su única estación: el cierre de Portal Américas deja sin acceso a Gran Britalia, Las Margaritas y Bosa Occidental (−4,0 %).
+
+### 4. Conectividad
+
+Se contó a cuántas UPZ se llega desde cada zona usando la secuencia real de paradas de los 175 recorridos de día hábil. Desde una UPZ se puede abordar en cualquier estación a 800 m y bajarse en cualquier parada posterior del mismo recorrido; un transbordo es bajarse y tomar otro recorrido en la misma estación o al otro lado del transbordo de AV. Jiménez.
+
+**Sin transbordo**, una UPZ con estación llega a entre 38 y 87 de las otras 87 UPZ con estación (mediana: 66; las que menos alcanzan son San Rafael y Corabastos). **Con un transbordo** casi todas llegan a todas (entre 82 y 87), y las 28 zonas sin estación cercana no alcanzan ninguna.
+
+**Limitaciones:** las distancias son en línea recta; solo se incluye la red troncal de 2023 (sin SITP zonal ni alimentadores); y la eficiencia mide si se puede llegar y a qué distancia, no la congestión ni la cantidad de pasajeros, que la encuesta no registra por estación.
+
+**Referencia:** Latora, V. y Marchiori, M. (2001). Efficient behavior of small-world networks. *Physical Review Letters*, 87(19), 198701.
+
 
 ## Estimación estadística de tiempos de viaje
 
 ## Integración: Indicador de déficit de accesibilidad por UPZ
 
+Para evaluar la brecha en la prestación del servicio de transporte público, se planteó un **índice de déficit** que mide qué tan mal servida está cada Unidad de Planeamiento Zonal (UPZ) por la red troncal de TransMilenio de 2023. Combina tres indicadores:
 
-Para evaluar la brecha existente en la prestación del servicio de transporte público en la ciudad, se planteó un **índice de déficit** cuyo objetivo es medir la capacidad que tiene la red de transporte con respecto a la demanda existente por cada Unidad de Planeamiento Zonal (UPZ).
+* La **demanda potencial**: cuánta gente vive en la UPZ.
+* La **cobertura**: cuántas estaciones troncales tiene a una distancia caminable.
+* El **tiempo**: cuánto tardan en TransMilenio los viajes que salen de esa zona.
 
-Se toman como principales indicadores aquellos que permiten describir la dinámica de la red de transporte casi en su totalidad:
-* La cobertura existente de estaciones y rutas de transporte.
-* El volumen de usuarios recibidos a diario por cada una de estas.
-* La presión demográfica propia de cada unidad de planeamiento.
-
-Inicialmente se contaba con información valiosa pero con diferentes escalas territoriales: los registros de tiempo y viajes se encontraban organizados por **Unidad de Planeamiento Local (UPL)**, mientras que la información poblacional y la ubicación detallada de estaciones estaban organizadas por **Unidades de Planeamiento Zonal (UPZ)**. Por lo tanto, para comparar la información adecuadamente, fue necesaria la creación de una **tabla puente** que permitiera unificar ambas bases de datos.
+La información venía en escalas territoriales distintas: los tiempos de viaje de la encuesta están por **Unidad de Planeamiento Local (UPL)**, mientras que la población y las estaciones están por **UPZ**. Para unirlas se usaron dos tablas puente: la equivalencia de la encuesta entre UPZ y UPL (`tablas/equivalencia_zat_utam_upl.csv`) y la tabla del grafo que une cada UPZ con sus estaciones cercanas (`zona_estacion.csv`). La UPL de la encuesta tiene una numeración distinta a la oficial del Distrito (Bosa es 23 en la encuesta y 17 en la oficial), así que el cruce se hace con la numeración de la encuesta.
 
 ---
 
 ### Indicadores del modelo
 
 #### Demanda
-Se utiliza la población registrada por UPZ del año 2023 para su estimación. 
+Población proyectada de la UPZ para 2023. Se usa la población, y no los viajes observados, porque mide a los usuarios potenciales: los viajes en TransMilenio son pocos justamente donde no hay estaciones, y usarlos haría ver bien servidas a las zonas sin servicio.
 
 #### Cobertura
-Se calcula el numero de estaciones a una distancia caminable de **800 m**. 
-
-Se compara la densidad poblacional de cada UPZ con respecto al número de estaciones para evaluar qué tan accesibles son estas estaciones para la comunidad de estudio.
-
-Este ultimo nos sirve como indicador de cobertura, no obstante, no es utilizado en el calculo del índice. 
+Número de estaciones troncales dentro de la UPZ o a menos de **800 m** de su borde, la distancia que se considera caminable. Sale de la tabla puente del grafo de la red troncal.
 
 #### Tiempo
-Se toma únicamente el promedio del tiempo total de viaje en horas de la mañana con el objetivo de evitar que los valores se vean inflados por los trayectos de retorno en los viajes redondos. 
+Mediana de la duración de los viajes en TransMilenio que salen de la UPL de la zona en el **pico de la mañana**. Se toma solo esa franja porque es cuando casi todos los viajes salen de la casa; a toda hora, las zonas de empleo heredarían los viajes de regreso hacia la periferia. La duración declarada ya incluye la espera, así que no se le suma.
 
-A este valor se le otorga la mitad del peso asignado a la demanda y cobertura, dado que la duración del trayecto está fuertemente relacionada con la localización de los centros de empleo y qué tan alejados se encuentran de las zonas de vivienda ubicadas en la periferia de la ciudad. Asignarle un peso equivalente a las tres variables podría resultar en un sesgo geográfico que afectaría negativamente el estudio de los datos.
+A este valor se le otorga la mitad del peso de la demanda y la cobertura, porque la duración del trayecto depende mucho de qué tan lejos están las zonas de vivienda de los centros de empleo. Con el mismo peso, el índice castigaría la periferia solo por estar lejos.
 
 ---
 
 ### Función de medición
 
-Dado que cada una de estas variables difiere de las otras por sus respectivas unidades de medida y dimensiones, fue necesaria una estandarización y normalización de los indicadores para su correcta integración, resultando en la siguiente función:
+Como cada variable tiene unidades distintas (habitantes, estaciones y minutos), cada una se normaliza entre 0 y 1 con mínimo y máximo sobre las 112 UPZ urbanas:
 
-$$\text{Índice de déficit} = 0.4 \cdot \text{Demanda} + 0.4 \cdot \text{falta_cobertura} + 0.2 \cdot \text{Tiempo}$$
+$$x_{\text{norm}} = \frac{x - x_{\min}}{x_{\max} - x_{\min}}$$
+
+y se combinan así:
+
+$$\text{Índice de déficit} = 0{,}4 \cdot \text{Demanda} + 0{,}4 \cdot (1 - \text{Cobertura}) + 0{,}2 \cdot \text{Tiempo}$$
+
+Un valor más alto significa más déficit. La cobertura entra como (1 − Cobertura) porque tener más estaciones reduce el déficit: una UPZ sin estaciones obtiene 1 en ese término y La Sabana, con 30, obtiene 0. Si a una UPZ le falta un componente, se promedian los otros dos con sus pesos; con dos o más faltantes no se calcula. Niveles: **bajo** hasta 0,3, **medio** hasta 0,6 y **alto** por encima.
 
 ---
 
 ### Resultados
 
-Al procesar las **112 UPZ** propias del área urbana de la ciudad de Bogotá, se recopilan aquellas con mayor índice de déficit ordenadas de forma decreciente.
+De las **112 UPZ** urbanas, **29** quedan en déficit alto, **73** en medio y **10** en bajo. Estas son las 10 con mayor índice:
 
-| upz_codigo | nombre | poblacion_2023 | upl_oficial | estaciones_800m | estaciones_por_10k_hab | viajes_tm_pico_upl | duracion_tm_mediana_min | espera_tm_mediana_min | demanda |falta_cobertura | tiempo | indice_deficit | nivel_deficit |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 71 | TIBABUYES | 305907 | 10 | 0.0 | 0.00 | 26.0 | 93.7 | 14.2 | 1.0000 | 1.0000 | 0.7120 | 0.9424 | Alto |
-| 84 | BOSA OCCIDENTAL | 199365 | 16 | 1.0 | 0.05 | 54.0 | 108.6 | 20.0 | 0.6517 | 0.9667 | 0.9753 | 0.8424 | Alto |
-| 85 | BOSA CENTRAL | 237111 | 17 | 3.0 | 0.13 | 100.0 | 90.0 | 10.0 | 0.7751 | 0.9000 | 0.6466 | 0.7994 | Alto |
-| 67 | LUCERO | 163588 | 4 | 1.0 | 0.06 | 130.0 | 100.1 | 15.0 | 0.5347 | 0.9667 | 0.8251 | 0.7656 | Alto |
-| 28 | EL RINCON | 295322 | 28 | 4.0 | 0.14 | 16.0 | 55.2 | 5.0 | 0.9654 | 0.8667 | 0.0318 | 0.7392 | Alto |
-| 75 | FONTIBON | 139257 | 12 | 0.0 | 0.00 | 59.0 | 92.0 | 15.0 | 0.4552 | 1.0000 | 0.6820 | 0.7185 | Alto |
-| 86 | EL PORVENIR | 143758 | 15 | 0.0 | 0.00 | 110.0 | 90.2 | 18.0 | 0.4699 | 1.0000 | 0.6502 | 0.7180 | Alto |
-| 58 | COMUNEROS | 101345 | 5 | 0.0 | 0.00 | 197.0 | 95.5 | 20.0 | 0.3312 | 1.0000 | 0.7438 | 0.6813 | Alto |
-| 69 | ISMAEL PERDOMO | 166602 | 3 | 5.0 | 0.30 | 233.0 | 90.0 | 13.0 | 0.5446 | 0.8333 | 0.6466 | 0.6805 | Alto |
-| 87 | TINTAL SUR | 113534 | 15 | 0.0 | 0.00 | 110.0 | 90.2 | 18.0 | 0.3711 | 1.0000 | 0.6502 | 0.6785 | Alto |
-```[cite: 1]
+| UPZ | Nombre | Población 2023 | Estaciones a 800 m | Tiempo TM pico mañana (min) | Índice | Nivel |
+| :---: | :--- | ---: | :---: | ---: | :---: | :---: |
+| 71 | Tibabuyes | 305.907 | 0 | 93,7 | 0,942 | Alto |
+| 84 | Bosa Occidental | 199.365 | 1 | 108,6 | 0,842 | Alto |
+| 85 | Bosa Central | 237.111 | 3 | 90,0 | 0,799 | Alto |
+| 67 | Lucero | 163.588 | 1 | 100,1 | 0,766 | Alto |
+| 28 | El Rincón | 295.322 | 4 | 55,2 | 0,739 | Alto |
+| 75 | Fontibón | 139.257 | 0 | 92,0 | 0,719 | Alto |
+| 86 | El Porvenir | 143.758 | 0 | 90,2 | 0,718 | Alto |
+| 58 | Comuneros | 101.345 | 0 | 95,5 | 0,681 | Alto |
+| 69 | Ismael Perdomo | 166.602 | 5 | 90,0 | 0,681 | Alto |
+| 87 | Tintal Sur | 113.534 | 0 | 90,2 | 0,679 | Alto |
 
-#### Principales razones de un alto déficit de cobertura
-* **Alta densidad poblacional:** Zonas con un número razonable de estaciones troncales pero con una gran densidad poblacional, lo que ocasiona una desproporción entre la demanda y la capacidad establecida.
-* **Ausencia de infraestructura troncal:** Inexistencia de estaciones troncales en un radio caminable, lo cual obliga a la totalidad de los usuarios a utilizar rutas alimentadoras y/o realizar caminatas prolongadas, independientemente de la hora a la que soliciten el servicio.
-* **Saturación de estaciones:** Estaciones bien abastecidas pero ubicadas en zonas laborales o muy concurridas, lo cual genera un flujo masivo de viajes diarios que sobrepasa la capacidad de la infraestructura.
+Dos UPZ tienen un componente faltante: San Isidro-Patios no tiene viajes en la encuesta (sin tiempo) y El Mochuelo no existe como zona de la encuesta (sin cobertura).
+
+#### Principales razones de un alto déficit
+* **Mucha población y pocas estaciones:** Tibabuyes y El Rincón, en Suba, tienen cerca de 300.000 habitantes cada una y 0 y 4 estaciones a 800 m.
+* **Ausencia de infraestructura troncal:** 6 de las 10 UPZ no tienen ninguna estación troncal a distancia caminable, lo que obliga a usar alimentadores, SITP o caminatas largas.
+* **Viajes largos hacia el centro:** Bosa Occidental y Lucero suben en el índice por el tiempo: más de 100 minutos de mediana en TransMilenio en la mañana.
+
+#### Limitaciones
+* Los pesos (0,4, 0,4 y 0,2) son una decisión del equipo, no un resultado.
+* Con la normalización mínimo-máximo, La Sabana (30 estaciones) comprime al resto: tener 0 o 3 estaciones da casi el mismo puntaje.
+* El tiempo de algunas UPL sale de pocos viajes, como 26 en la de Tibabuyes y 16 en la de El Rincón.
+* El índice no mide la saturación de las estaciones, porque la encuesta no registra en qué estación sube o baja cada persona.
 
 ## Conclusiones y recomendaciones
 
----
+### Conclusiones
 
-Cada sección la escribe quien hizo ese frente. Las figuras de `figuras/` se generan con scripts (Persona 1); ninguna cifra se escribe a mano.
+1. **Sí es posible estimar el tiempo de viaje entre zonas con la encuesta.** El estimador jerárquico se equivoca 12 minutos en la mitad de los viajes y su intervalo P10-P90 contiene al 80,4 % de los viajes reales en validación cruzada. Rinde igual que una regresión, pero da intervalos más angostos y cada respuesta dice cuántos viajes reales la respaldan. La principal limitación es la escasez de datos: solo el 17 % de los viajes tiene suficientes observaciones para estimarse con su par exacto de UPZ.
+
+2. **Las bases de datos relacional y de grafos se complementan.** PostgreSQL garantiza la integridad de la encuesta con llaves y restricciones; Neo4j permite modelar y consultar la red de forma natural. Los resultados se verificaron por dos caminos independientes: la limpieza en SQL coincide viaje por viaje con la de Python, y las métricas de GDS coinciden con las de NetworkX.
+
+3. **Los puntos frágiles de la red troncal no son las estaciones más usadas, sino las que no tienen alternativa.** La red es casi un árbol: quitar 84 de sus 149 estaciones deja zonas incomunicadas. La NQS concentra los caminos más cortos pero tiene un desvío por la Caracas; la Calle 26, la Autopista Norte y las Américas no lo tienen.
+
+4. **El déficit de acceso se concentra en la periferia occidental y sur.** Tibabuyes, Bosa Occidental, Bosa Central y Lucero combinan mucha población, pocas o ninguna estación cercana y viajes largos. 28 de las 116 zonas no tienen ninguna estación troncal a distancia caminable.
+
+### Recomendaciones
+
+- **Priorizar alternativas en los corredores sin redundancia** (Calle 26, Autopista Norte, Américas), donde un cierre deja zonas sin conexión.
+- **Mejorar el acceso en las UPZ con mayor déficit**, empezando por Tibabuyes y Bosa, donde una sola estación o alimentador nuevo beneficia a cientos de miles de habitantes.
+- **Para trabajos futuros:** medir distancias sobre los trazados reales y no en línea recta, incluir el SITP zonal y los alimentadores en el grafo, y ponderar los cuellos de botella por la demanda real de viajes entre zonas.
